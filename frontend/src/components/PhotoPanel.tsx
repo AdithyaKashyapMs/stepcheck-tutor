@@ -41,14 +41,73 @@ export function PhotoOverlay({ imageId, size, lines, onPick }: {
 }
 
 
+type Box = [number, number, number, number] // x, y, w, h in image pixels
+
+function toBox(b: number[], w: number, h: number): Box | null {
+  if (!b || b.length !== 4) return null
+  const [y0, x0, y1, x1] = b
+  return [(x0 / 1000) * w, (y0 / 1000) * h, ((x1 - x0) / 1000) * w, ((y1 - y0) / 1000) * h]
+}
+
+/** A pen-drawn loop around a box: slightly wobbly ellipse that overshoots its start, like a teacher's circle. */
+function loopPath([x, y, bw, bh]: Box, padX: number, padY: number): string {
+  const cx = x + bw / 2, cy = y + bh / 2
+  const rx = bw / 2 + padX, ry = bh / 2 + padY
+  const pts: string[] = []
+  const start = -0.35, end = start + Math.PI * 2 + 0.45
+  for (let t = start, i = 0; t <= end; t += 0.08, i++) {
+    const wob = 1 + 0.025 * Math.sin(t * 3) + (t > Math.PI * 2 + start ? 0.04 : 0)
+    pts.push(`${i ? 'L' : 'M'}${(cx + rx * wob * Math.cos(t)).toFixed(1)},${(cy + ry * wob * Math.sin(t)).toFixed(1)}`)
+  }
+  return pts.join(' ')
+}
+
+function union(boxes: Box[]): Box {
+  const x0 = Math.min(...boxes.map((b) => b[0])), y0 = Math.min(...boxes.map((b) => b[1]))
+  const x1 = Math.max(...boxes.map((b) => b[0] + b[2])), y1 = Math.max(...boxes.map((b) => b[1] + b[3]))
+  return [x0, y0, x1 - x0, y1 - y0]
+}
+
+/** Tutor view of the photo: no box per line, just margin numbers and a circle around "somewhere here". */
+export function PhotoCircle({ imageId, size, lines, focus }: {
+  imageId: string
+  size: [number, number] | null
+  lines: ViewLine[]
+  focus: number[]
+}) {
+  const [w, h] = size ?? [1000, 1000]
+  const boxes = lines.map((l) => toBox(l.box_2d, w, h))
+  const area = focus.map((i) => boxes[i]).filter((b): b is Box => !!b)
+  const marked = lines.map((l, i) => ({ st: l.status, b: boxes[i] })).filter((m) => (m.st === 'broken' || m.st === 'fixed') && m.b)
+  const fs = Math.max(16, h * 0.028)
+  return (
+    <div className="photo">
+      <img src={api.imageUrl(imageId)} alt="Your handwritten working" />
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
+        {boxes.map((b, i) => b && (
+          <text key={i} className="margin-no" x={Math.max(fs * 0.6, b[0] - fs * 1.1)} y={b[1] + b[3] / 2 + fs * 0.35} fontSize={fs}>{i + 1}</text>
+        ))}
+        {area.length > 0 && (
+          <path key={focus.join(',')} className="pen focus" pathLength={1} d={loopPath(union(area), w * 0.06, h * 0.035)} />
+        )}
+        {marked.map((m, i) => (
+          <path key={`m${i}${m.st}`} className={`pen ${m.st}`} pathLength={1} d={loopPath(m.b as Box, w * 0.035, h * 0.02)} />
+        ))}
+      </svg>
+    </div>
+  )
+}
+
+
 interface Props {
   lines: ViewLine[]
   imageId: string | null
   size: [number, number] | null
+  focus: number[]
   onEdit?: () => void
 }
 
-export function PhotoPanel({ lines, imageId, size, onEdit }: Props) {
+export function PhotoPanel({ lines, imageId, size, focus, onEdit }: Props) {
   return (
     <section className="card page-card">
       <div className="card-head">
@@ -56,13 +115,13 @@ export function PhotoPanel({ lines, imageId, size, onEdit }: Props) {
         {onEdit && <button className="link" onClick={onEdit} title="Fix a line that was read wrongly">Edit lines</button>}
       </div>
       {imageId ? (
-        <PhotoOverlay imageId={imageId} size={size} lines={lines.map((l) => ({ box_2d: l.box_2d, status: l.status }))} />
+        <PhotoCircle imageId={imageId} size={size} lines={lines} focus={focus} />
       ) : (
         <ol className="line-list">
           {lines.map((l, i) => {
             const st = STATUS[l.status] ?? STATUS.unknown
             return (
-              <li key={l.id} className={`line-row ${st.cls}`}>
+              <li key={l.id} className={`line-row ${st.cls} ${focus.includes(i) ? 'in-focus' : ''}`}>
                 <span className="line-no">{i + 1}</span>
                 <div className="line-body">
                   <div className={l.status === 'fixed' ? 'struck' : ''}><Tex text={l.text} /></div>

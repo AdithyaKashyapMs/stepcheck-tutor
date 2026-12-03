@@ -404,3 +404,14 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
   border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: .88rem; }
 .hint-btn:hover:not(:disabled) { background: var(--amber); color: #1a1200; }
 .msg.tutor.is-hint .bubble { border-color: rgba(255, 179, 31, .35); }
+
+/* tutor photo: margin numbers + pen circles instead of a box per line */
+.margin-no { font-family: 'Inter', sans-serif; font-weight: 800; fill: #9aa0ab; }
+.pen { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 5; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .9s ease-out forwards; }
+.pen.focus { stroke: #f59e0b; stroke-width: 4; filter: drop-shadow(0 0 3px rgba(245, 158, 11, .35)); }
+.pen.broken { stroke: #ef4444; }
+.pen.fixed { stroke: var(--accent-2); }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.line-row.in-focus { background: var(--amber-soft); }
+.line-row.in-focus::before { background: var(--amber); }

@@ -85,6 +85,7 @@ export interface View {
   parse_errors: Record<string, string>
   messages: Msg[]
   ui: UI
+  focus?: number[]
   struggle: Struggle
   answers_shown: number
   guard_blocks: number

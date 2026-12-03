@@ -92,6 +92,7 @@ class Session:
         self.tested: dict = {}            # line index -> {"status", "lhs", "rhs"}
         self.thread_hint_given = False
         self.hints_used: dict = {}        # state -> how many hints given in that step (slow, one at a time)
+        self.focus: list = []             # line indices circled on the photo ("somewhere here"), never just one line
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
         self.rule_tries = 0
@@ -344,6 +345,7 @@ class Session:
         k = self.k
         if i == k:
             self.found_first_try = self.pick_tries == 1
+            self.focus = []
             for j, l in enumerate(self.lines):
                 l["status"] = "ok" if j < k else ("broken" if j == k else "after")
             self._say("pick_right", n=k + 1, prev=k)
@@ -629,7 +631,20 @@ class Session:
         move, slots = hints[used]
         self.hints_used[self.state] = used + 1
         self._say(move, i=used + 1, **slots)
+        self._set_focus(move)
         return True
+
+    def _set_focus(self, move: str) -> None:
+        """Circle an AREA of the page while locating: wide first, then the two-line jump. Never one line alone."""
+        if self.state != LOCATE or self.k is None:
+            return
+        k, last = self.k, len(self.lines) - 1
+        if move == "hint_topic":
+            self.focus = list(range(1, last + 1))                          # all the working, not the question
+        elif move == "hint_region":
+            self.focus = list(range(max(1, k - 1), min(last, k + 1) + 1))
+        elif move in ("hint_pair", "hint_sign_term", "hint_node", "hint_multiply_back"):
+            self.focus = [k - 1, k]                                        # the jump, still two lines
 
     def _on_hint(self, p: dict) -> None:
         if self.state not in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
@@ -712,6 +727,7 @@ class Session:
             "parse_errors": {str(k): v for k, v in self.parse_errors.items()},
             "messages": [{"role": m.role, "text": m.text, "move": m.move, "source": m.source} for m in self.messages],
             "ui": self._ui(),
+            "focus": self.focus,
             "struggle": self.struggle.view(),
             "answers_shown": self.answers_shown,
             "guard_blocks": len(self.guard_blocks),
