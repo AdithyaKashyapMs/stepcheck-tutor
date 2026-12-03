@@ -41,7 +41,9 @@ export default function App() {
 
   // 90 s idle -> +1 struggle (the tutor nudges)
   const sendRef = useRef(send)
-  sendRef.current = send
+  useEffect(() => {
+    sendRef.current = send
+  }, [send])
   useEffect(() => {
     if (!view || !ACTIVE.has(view.state)) return
     const t = setTimeout(() => sendRef.current('idle'), IDLE_MS)

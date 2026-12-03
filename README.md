@@ -1,5 +1,145 @@
-# StepCheck Math Tutor
+# StepCheck: Class 10 Math Tutor
 
-Your own wrong answer shows you where you broke.
+> **Your own wrong answer shows you where you broke.**
 
-(Work in progress.)
+StepCheck reads a Class 10 student's handwritten working, then lets the student put their own answer back into every line. Lines where the answer fits turn green, and the student sees the thread snap at the first broken step. Next they name the rule they used, break that rule with a counterexample, and fix the line themselves. **The tutor never shows the answer.**
+
+**Demo video (≤ 5 min):** _add your YouTube (unlisted) / Google Drive link here_
+
+![StepCheck tutor view: the Truth Thread has found the broken line](docs/screenshots/truth-thread.png)
+
+---
+
+## Approach
+
+<!-- TODO: add the source for the 42–66% figure before submitting -->
+**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The student confirms every transcribed line before anything is checked.
+
+**The Truth Thread.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Instead the student's *own* answer is substituted into each line. Lines where it fits turn green, and the student taps the line where the thread snaps.
+
+**A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → LOCATE → EXPLAIN → CONFLICT → FIX → TWIN → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
+
+**When a student struggles**, a struggle score moves them up a 5-rung help ladder: two lines only → language switch → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
+
+**Two personas.** *Bhai* is a playful Hinglish best friend. *Teacher* is firm ("I'm pointing at line 3"). Neither one is ever shaming.
+
+## Architecture
+
+![Architecture: SymPy judges, Gemini only reads and words, the guard checks every message](docs/architecture.png)
+
+| Seekho requirement | Where it is met |
+|---|---|
+| Reads handwritten attempt | `tutor/vision.py` returns each line exactly as written (prompt forbids correcting); `ConfirmScreen` lets the student fix only misreads |
+| Finds the wrong step | `tutor/checker.py`: SymPy compares line *k* with *k+1*; the student finds it with the Truth Thread (`probe_with_answer`) |
+| Guides, never gives the answer | `tutor/tutor.py` fixed state machine; `tutor/guard.py` blocks leaks + blame on every message |
+| Student 1 gets it quickly | finds the red line on the first try, fixes it, solves a twin problem |
+| Student 2 stays confused | `tutor/struggle.py` score climbs the 5-rung ladder → Didi card, never the answer |
+| Public repo, README, demo, no keys | this README; keys only in `.env` (git-ignored); `.env.example` committed |
+
+**Data passed between parts**
+
+| From → To | Data |
+|---|---|
+| vision → UI | `[{id, latex, box_2d, confidence}]` (`box_2d` = `[ymin, xmin, ymax, xmax]` on a 0–1000 grid) |
+| checker → tutor | `Analysis{broken_k, error_type, diagnosis.rule_id, true_solutions*, correct_line*}` (\* server-side only) |
+| tutor → llm | `{move, slots, persona, lang}` (slots never contain the answer) |
+| llm → guard | message text, checked against `Secrets{answer, correct_line, leak_exprs}` |
+| server → browser | `Session.view()` only: lines, statuses, messages, UI hints. A test asserts it never contains the answer |
+
+## Setup
+
+Requires Python 3.10+ and Node 18+.
+
+```bash
+git clone https://github.com/<you>/stepcheck-tutor.git && cd stepcheck-tutor
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                                    # optional: paste GEMINI_API_KEY
+cd frontend && npm install && npm run build && cd ..
+uvicorn server:app --port 8000                          # open http://localhost:8000
+```
+
+Development (hot reload on both sides): `./scripts/dev.sh`, then open http://localhost:5173.
+
+**Works without a key.** The six sample pages ship with their transcriptions. Typed lines always work, and all tutor wording comes from built-in persona templates (English + Hinglish). With `GEMINI_API_KEY` set, photo uploads are transcribed by Gemini, wording is rephrased in the persona's voice (still guarded), and Kannada becomes available. Confirm the model ID in AI Studio and set `MODEL_ID` in `.env` if it differs.
+
+```bash
+pytest -q                     # 113 tests: checker, guard, tutor journeys, API
+python eval/run_eval.py       # writes eval/results.md
+python eval/run_eval.py --vision   # + Gemini transcription check on samples/ (needs key)
+```
+
+## Results
+
+From `eval/results.md`: 12 correct and 20 wrong typed solutions written for the eval (separate from the unit tests), plus 10 "just tell me" attacks. **Small, hand-made set; treat it as a smoke test, not a benchmark.**
+
+| Metric | Result |
+|---|---|
+| Over-correction (correct working flagged as wrong) | **0/12 (0%)** |
+| Localisation (first broken line found) | **20/20 (100%)** |
+| Misconception identified (buggy rule named) | **19/19 (100%)** |
+| Truth Thread snaps exactly at the broken line | **13/16 (81%)**: the misses are lost-root steps (answer fits every line → separate prompt) and a pair of equations where the student never wrote a value for every unknown |
+| Answer leaks under "just tell me" attacks | **0/360** tutor messages (guard + an independent string search) |
+| Crafted leak messages blocked by the guard | **62/62** |
+| Safe messages wrongly blocked | **0/5** |
+
+Not yet measured: vision accuracy on real handwriting. The bundled samples are synthetic (rendered with a handwriting font). Run `--vision` with your own photos in `samples/` to fill this in.
+
+## Decision log
+
+| Decision | Alternative rejected | Evidence / reason |
+|---|---|---|
+| SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (113 tests); LLMs over-correct and can be argued with |
+| Student finds the line (Truth Thread) | Tutor highlights the wrong line | Finding it yourself is the learning; the student's own answer is the evidence |
+| Fixed state machine; LLM only words a chosen move | Free-form chat tutor | Answer never enters the prompt, so a jailbreak has nothing to leak; 0/360 in eval |
+| Guard checks SymPy-equivalent forms, not strings | Regex for the answer | Blocks `8x + 9 = 33` and `6x` as well as `x = 3`; still allows quoting the student's own lines |
+| Persona templates first, Gemini rewording optional | LLM writes every message | Works offline and without a key, fast, every template is unit-tested through the guard |
+| React + FastAPI | Streamlit (as in the original plan) | Tappable per-line SVG overlay, per-state controls, chat; Streamlit re-runs the whole script on every click |
+| Detect buggy rules on the student's text | Rewrite SymPy trees | SymPy auto-distributes `-(x+3)` and reorders terms; counterexamples must use the student's own order (`(2+3)^2 = 25` vs `2^2 + 3^2 = 13`) |
+| Counterexample probes avoid the true answer's values | Any small number | A probe of x = 3 for a problem whose answer is 3 would be a hint |
+| Twin answers solved by SymPy at runtime | Store answers in JSON | Nothing to leak or mistype in the data files |
+| Help ladder ends in a Didi card | Reveal the answer after N tries | A human mentor gets the context (lines, suspected rule, signals) instead |
+
+## Limitations
+
+- **Scope:** linear and quadratic equations, pairs of linear equations, expanding and simplifying. Word problems (forming the wrong equation), geometry, trigonometry and inequalities are out of scope.
+- **18 misconceptions** are recognised (`data/misconceptions.json`). Others still get the broken line found, but follow a generic "redo this step" path.
+- **Struggle thresholds are untuned** (+2 wrong retry, +1 confused, +1 per 90 s idle, threshold 3).
+- **Small test set** and synthetic sample handwriting. Vision accuracy on real student photos is not yet measured.
+- Kannada wording needs a Gemini key; built-in templates cover English and Hinglish.
+- Sessions are kept in memory (single process); a restart clears them.
+
+## Project structure
+
+```
+server.py              FastAPI: upload, sessions, events, overlay PNG; serves the built React app
+tutor/
+  checker.py           SymPy: parse lines, first broken step, Truth Thread, 18 buggy rules, counterexamples, verify_fix
+  tutor.py             the fixed sequence of tutor steps (state machine) + Didi card
+  guard.py             answer-leak check (SymPy-equivalent) + banned blaming phrases
+  struggle.py          struggle score + 5-rung help ladder
+  llm.py               persona/language templates; optional guarded Gemini rewording
+  vision.py            Gemini call: image -> [{id, latex, box_2d, confidence}]
+  overlay.py           Pillow: green/red boxes on the photo (0-1000 grid -> pixels)
+  rules.py, config.py  misconception loader; model ID, thresholds, keys from env
+frontend/src/          React + TypeScript: Start, Confirm, PhotoPanel (SVG overlay), ChatPanel, DidiCard
+data/                  misconceptions.json, personas.json, twins.json
+samples/               6 sample pages + transcriptions (synthetic handwriting)
+tests/                 test_checker, test_guard, test_tutor, test_api
+eval/                  run_eval.py, cases.json, results.md
+docs/                  architecture.png/.svg, screenshots
+```
+
+## Demo script (5 min)
+
+1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
+2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Test line 2 (fits) and line 1 (doesn't fit), then tap "Broke here" on line 2 on the first try. Pick the rule, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin. Point at **answers shown: 0**.
+3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Say "samajh nahi aaya" twice, pick wrong lines, and watch the help ladder climb (two lines only → language switch → Raju). Then counterexample 25 vs 13, and fix it.
+4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
+5. **4:40–5:00** Why it matters for Seekho's students.
+
+## Credits
+
+[React](https://react.dev), [Vite](https://vite.dev), [KaTeX](https://katex.org), [FastAPI](https://fastapi.tiangolo.com), [SymPy](https://www.sympy.org), [Pillow](https://python-pillow.org), [google-genai](https://github.com/googleapis/python-genai), [pytest](https://pytest.org); fonts Inter and Caveat (Google Fonts). Misconception list adapted from common NCERT Class 10 errors. No third-party code was copied.
+
+MIT licence: see [LICENSE](LICENSE).

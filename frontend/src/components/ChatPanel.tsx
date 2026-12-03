@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Tex, prettyText } from '../math'
+import { Tex } from '../math'
+import { prettyText } from '../mathText'
 import type { Persona, View } from '../types'
 import { DidiCardView } from './DidiCard'
 
@@ -61,7 +62,7 @@ export function ChatPanel({ view, busy, send, onRestart }: Props) {
         <div ref={end} />
       </div>
 
-      <Composer view={view} busy={busy} send={send} onRestart={onRestart} />
+      <Composer key={view.state} view={view} busy={busy} send={send} onRestart={onRestart} />
     </section>
   )
 }
@@ -75,11 +76,6 @@ function Composer({ view, busy, send, onRestart }: Props) {
   const [text, setText] = useState('')
   const [lhs, setLhs] = useState('')
   const [rhs, setRhs] = useState('')
-  useEffect(() => {
-    setText('')
-    setLhs('')
-    setRhs('')
-  }, [view.state])
 
   const say = (t: string) => {
     if (!t.trim()) return

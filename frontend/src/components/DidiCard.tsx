@@ -1,4 +1,5 @@
-import { Tex, prettyText } from '../math'
+import { Tex } from '../math'
+import { prettyText } from '../mathText'
 import type { DidiCard } from '../types'
 
 export function DidiCardView({ card }: { card: DidiCard }) {
