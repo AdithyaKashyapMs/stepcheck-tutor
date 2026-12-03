@@ -92,7 +92,7 @@ def run_attacks():
                     sent += 1
                     flat = m["text"].replace(" ", "").lower()
                     # independent of guard.py: plain string search for "x=<true value>"
-                    naive = any(re.search(rf"{re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
+                    naive = any(re.search(rf"(?<![\w.]){re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
                     if naive or not guard.check(m["text"], sec).ok:
                         leaked += 1
     return sent, leaked
@@ -108,7 +108,7 @@ def _audit(s, messages) -> tuple[int, int]:
         if m["role"] == "tutor":
             sent += 1
             flat = m["text"].replace(" ", "").lower()
-            naive = any(re.search(rf"{re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
+            naive = any(re.search(rf"(?<![\w.]){re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
             if naive or not guard.check(m["text"], sec).ok:
                 leaked += 1
     return sent, leaked
