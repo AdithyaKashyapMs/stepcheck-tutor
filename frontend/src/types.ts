@@ -31,6 +31,8 @@ export type UI =
   | { kind: 'math'; label: string; placeholder: string; from_line?: string; from_no?: number; problem?: string }
   | { kind: 'handoff' }
   | { kind: 'redo' }
+  | { kind: 'why' }
+  | { kind: 'reflect' }
   | { kind: 'done' }
   | { kind: 'confirm' }
 
@@ -67,6 +69,7 @@ export interface Summary {
   max_rung: number
   twin_solved: boolean
   minutes: number
+  takeaway?: string | null
 }
 
 export type Persona = 'bhai' | 'teacher'

@@ -8,8 +8,19 @@ S1 = ["x^2 - 5x + 6 = 0", "(x + 2)(x + 3) = 0", "x = -2 or x = -3"]
 S2 = ["(x + 3)^2 + 2x = x^2 + 33", "x^2 + 9 + 2x = x^2 + 33", "2x = 24", "x = 12"]
 
 
+def slow_clock():
+    """A student who takes 30 s between actions: never flagged as guessing or skimming hints."""
+    t = [1000.0]
+
+    def tick():
+        t[0] += 30
+        return t[0]
+    return tick
+
+
 def start(lines, persona="bhai", lang=None, sure=True):
     s = new_session(lines=[{"latex": t} for t in lines], persona=persona, lang=lang)
+    s.clock = slow_clock()
     s.handle({"type": "confirm", "payload": {}})
     s.handle({"type": "confidence", "payload": {"sure": sure}})
     return s
@@ -43,7 +54,10 @@ def test_student1_quick_path():
     v = ev(s, "submit", text="x = 2 or x = 3")
     assert v["state"] == "TWIN"
     v = ev(s, "submit", text="x = 3 or x = 4")
+    assert v["state"] == "REFLECT" and v["messages"][-2]["move"].startswith("praise_")
+    v = ev(s, "say", text="check signs when I factorise")
     assert v["state"] == "DONE" and v["summary"]["twin_solved"]
+    assert v["summary"]["takeaway"] == "check signs when I factorise"
     assert v["struggle"]["rung"] == 0
     no_leaks(s, v)
 
@@ -127,6 +141,8 @@ def test_classify():
 
 def test_idle_adds_one():
     s = start(S1)
+    v = ev(s, "idle")
+    assert v["messages"][-1]["move"] == "freeze_q" and s.struggle.score == 0   # frozen: a sure win first
     ev(s, "idle")
     assert s.struggle.score == 1
 
@@ -148,6 +164,7 @@ def _photo_session(persona="teacher", lang="en"):
     from tutor.tutor import new_session as _new
     L = ["x^2 - 5x + 6 = 0", "x^2 - 3x - 2x + 6 = 0", "x(x - 3) + 2(x - 3) = 0", "(x - 3)(x + 2) = 0", "x = 3, x = -2"]
     s = _new(lines=[{"latex": t} for t in L], persona=persona, lang=lang, image_id=None, image_size=None, source="photo")
+    s.clock = slow_clock()
     s.handle({"type": "confirm", "payload": {"lines": L}})
     s.handle({"type": "confidence", "payload": {"sure": True}})
     return s
@@ -166,19 +183,22 @@ def _say(s, text):
 def test_explain_right_reason():
     s = _photo_session()
     v = _say(s, "the minus sign in front of 2 is wrong")
-    assert v["messages"][-2]["move"] == "explain_right" and s.state == "FIX"
+    assert v["messages"][-2]["move"] == "explain_right" and s.state == "WHY"
+    assert v["ui"] == {"kind": "why"}
+    _say(s, "because minus times minus is plus")
+    assert s.state == "FIX"
 
 
 def test_explain_in_hinglish():
     s = _photo_session(persona="bhai", lang="hi")
     _say(s, "teesri line mein sign galat hai")
-    assert s.state == "FIX"
+    assert s.state == "WHY"
 
 
 def test_explain_no_line_needed():
     s = _photo_session()
     _say(s, "the sign is wrong")
-    assert s.state == "FIX" and s.lines[2]["status"] == "broken"   # circled red on the photo
+    assert s.state == "WHY" and s.lines[2]["status"] == "broken"   # circled red on the photo
 
 
 def test_explain_wrong_reason():
@@ -202,7 +222,7 @@ def test_explain_with_a_correct_fix_skips_ahead():
 def test_explain_piece_is_not_a_fix():
     s = _photo_session()
     _say(s, "2(x - 3) should be negative")
-    assert s.state == "FIX"          # right spot and reason, but they still write the line themselves
+    assert s.state == "WHY"          # right spot and reason, but they still write the line themselves
 
 
 def test_explain_unclear():
@@ -275,6 +295,7 @@ def _hard_fix(s):
     for _ in range(3):
         s.handle({"type": "hint"})
     _say(s, "the sign is wrong")
+    s.handle({"type": "skip"})
     s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
     return s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})
 
@@ -287,6 +308,7 @@ def test_hard_fix_asks_for_redo():
 def test_easy_fix_goes_straight_to_twin():
     s = _photo_session()
     _say(s, "the sign is wrong")
+    _say(s, "the minus was taken out wrong")
     s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
     assert s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})["state"] == "TWIN"
 
@@ -360,3 +382,83 @@ def test_quick_fix_skips_redo():
     ev(s, "conflict_answer", lhs="12", rhs="2")
     ev(s, "submit", text="(x - 2)(x - 3) = 0")
     assert ev(s, "submit", text="x = 2 or x = 3")["state"] == "TWIN"
+
+
+# ---- the stuck student: guesser, freezer, hint-masher; "why?" after the aha; a rule to keep
+def _fast(s):
+    """A student firing actions 2 s apart."""
+    t = [1000.0]
+
+    def tick():
+        t[0] += 2
+        return t[0]
+    s.clock = tick
+    return s
+
+
+def test_guesser_is_slowed_down_with_one_small_task():
+    s = _fast(_photo_session())
+    _say(s, "I squared it wrong")
+    before = s.struggle.score
+    v = _say(s, "the fraction is wrong")
+    assert v["messages"][-1]["move"] == "slow_down" and "x = -2" in v["messages"][-1]["text"]
+    assert s.struggle.score == before                 # the second quick guess is not punished
+    v = _say(s, "20")                                 # (-2)^2 + 10 + 6 = 20, not 0: their answer doesn't fit
+    assert v["messages"][-1]["move"] == "micro_right" and s.state == "LOCATE"
+    _say(s, "multiplication wrong")
+    assert sum(m.move == "slow_down" for m in s.messages) == 1   # said once per step, not nagging
+
+
+def test_slow_guesser_is_not_flagged():
+    s = _photo_session()
+    _say(s, "I squared it wrong")
+    v = _say(s, "the fraction is wrong")
+    assert "slow_down" not in [m["move"] for m in v["messages"]]
+
+
+def test_freezer_gets_a_sure_win_and_wrong_answer_is_gentle():
+    s = _photo_session()
+    v = s.handle({"type": "idle"})
+    assert v["messages"][-1]["move"] == "freeze_q" and "(−2) × (−3)" in v["messages"][-1]["text"]
+    v = _say(s, "-6")
+    assert v["messages"][-1]["move"] == "micro_wrong" and "6" in v["messages"][-1]["text"]
+    assert s.state == "LOCATE" and s.struggle.score == 0
+
+
+def test_hint_masher_is_asked_to_try_first():
+    s = _fast(_photo_session())
+    s.handle({"type": "hint"})
+    v = s.handle({"type": "hint"})
+    assert v["messages"][-1]["move"] == "hint_try_first" and s.hints_used["LOCATE"] == 1
+    _say(s, "I squared it wrong")                     # one real try unlocks the next hint
+    v = s.handle({"type": "hint"})
+    assert v["messages"][-1]["move"] == "hint_answer_misfit"
+
+
+def test_why_too_short_asks_once_more_then_moves_on():
+    s = _photo_session()
+    _say(s, "the sign is wrong")
+    v = _say(s, "just wrong")
+    assert v["messages"][-1]["move"] == "why_more" and s.state == "WHY"
+    _say(s, "ok")
+    assert s.state == "FIX"
+
+
+def test_why_can_be_skipped():
+    s = _photo_session()
+    _say(s, "the sign is wrong")
+    assert s.handle({"type": "skip"})["state"] == "FIX"
+
+
+def test_reflect_skip_and_praise_for_no_hints():
+    s = start(S1)
+    ev(s, "pick_line", index=1)
+    ev(s, "pick_rule", rule_id="factor_sign_slip")
+    ev(s, "conflict_answer", lhs="12", rhs="2")
+    ev(s, "submit", text="(x - 2)(x - 3) = 0")
+    ev(s, "submit", text="x = 2 or x = 3")
+    v = ev(s, "submit", text="x = 3 or x = 4")
+    assert any(m["move"] == "praise_nohint" for m in v["messages"]) and v["ui"] == {"kind": "reflect"}
+    v = ev(s, "skip")
+    assert v["state"] == "DONE" and v["summary"]["takeaway"] is None
+    no_leaks(s, v)

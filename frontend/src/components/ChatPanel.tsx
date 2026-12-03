@@ -140,6 +140,9 @@ function Composer({ view, busy, send, onRestart }: Props) {
       <div className="composer done-card">
         {up.picker}
         <h3>{s?.all_correct ? 'Every step holds!' : 'You found it and fixed it yourself.'}</h3>
+        {s?.takeaway && (
+          <p className="takeaway"><span>Your rule to remember</span>“{s.takeaway}”</p>
+        )}
         {s && (
           <ul className="stats">
             {s.found_first_try !== null && <li><b>{s.found_first_try ? '1st try' : '✓'}</b><span>found the mistake</span></li>}
@@ -217,6 +220,24 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </form>
       )}
 
+      {(ui.kind === 'why' || ui.kind === 'reflect') && (
+        <form className="explain" onSubmit={(e) => { e.preventDefault(); say(text) }}>
+          <label className="ask" htmlFor="own-words">
+            {ui.kind === 'why' ? 'Why is it wrong? One line, your own words.' : 'What will you check next time? One line.'}
+          </label>
+          <div className="input-row">
+            <textarea id="own-words" rows={2} value={text} onChange={(e) => setText(e.target.value)} autoFocus
+              placeholder={ui.kind === 'why' ? 'Because…' : 'Next time I will check…'}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say(text) } }} />
+            <Mic onText={setText} />
+          </div>
+          <div className="row">
+            <button type="button" className="link" disabled={busy} onClick={() => send('skip')}>Skip</button>
+            <button className="primary" disabled={busy || !text.trim()}>{ui.kind === 'why' ? 'Tell' : 'Save my rule'}</button>
+          </div>
+        </form>
+      )}
+
       {ui.kind === 'conflict' && (
         <form className="conflict" onSubmit={(e) => { e.preventDefault(); send('conflict_answer', { lhs, rhs }) }}>
           <p className="muted">Your rule says these are equal. Work out each side:</p>
@@ -246,7 +267,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </form>
       )}
 
-      {ui.kind !== 'math' && ui.kind !== 'explain' && (
+      {ui.kind !== 'math' && ui.kind !== 'explain' && ui.kind !== 'why' && ui.kind !== 'reflect' && (
         <form className="say" onSubmit={(e) => { e.preventDefault(); say(text) }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Say something… (e.g. pata nahi)" aria-label="Message" />
           <Mic onText={setText} />

@@ -2,14 +2,17 @@ import { Tex } from '../math'
 import type { Persona, Struggle, View } from '../types'
 
 const STEPS: [string, string][] = [
-  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['EXPLAIN', 'Your rule'], ['CONFLICT', 'Test the rule'],
+  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['EXPLAIN', 'Why?'], ['CONFLICT', 'Test the rule'],
   ['FIX', 'Fix'], ['REDO', 'Redo'], ['TWIN', 'Twin'], ['DONE', 'Done'],
 ]
 
 function stepIndex(state: string) {
-  const s = state === 'FINISH' ? 'FIX' : state === 'HANDOFF' ? 'LOCATE' : state
+  const s = ({ FINISH: 'FIX', HANDOFF: 'LOCATE', WHY: 'EXPLAIN', REFLECT: 'TWIN' } as Record<string, string>)[state] ?? state
   return STEPS.findIndex(([k]) => k === s)
 }
+
+/** The help ladder is for mentors (?mentor=1), not the student: a visible struggle meter makes a stuck kid feel watched. */
+const MENTOR = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mentor') === '1'
 
 const TUTOR: Record<Persona, { name: string; tag: string }> = {
   bhai: { name: 'Bhai', tag: 'Hinglish best friend' },
@@ -63,7 +66,7 @@ export function MatchHeader({ view }: { view: View }) {
             <span className="stat-v math-sm"><Tex text={answer} /></span>
           </div>
         )}
-        <Ladder s={view.struggle} />
+        {MENTOR && <Ladder s={view.struggle} />}
         <div className="stat shield" title="Every tutor message passes the leak guard before you see it">
           <span className="stat-k">Answers shown</span>
           <span className="stat-v">

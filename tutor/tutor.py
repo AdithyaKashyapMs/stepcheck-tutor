@@ -23,9 +23,12 @@ from . import checker, config, explain, guard, llm
 from .rules import chips_for, rule
 from .struggle import Struggle, classify
 
-CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, DONE, HANDOFF = (
-    "CONFIRM", "CONFIDENCE", "LOCATE", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "DONE", "HANDOFF")
-STATES = [CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, DONE, HANDOFF]
+CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
+    "CONFIRM", "CONFIDENCE", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT", "DONE",
+    "HANDOFF")
+STATES = [CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
+GUESS_SECONDS = 20   # two wrong tries closer than this = guessing, not thinking
+HINT_GAP = 12        # hints asked faster than this, with no try in between = skimming
 REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
 MATH_STATES = (FIX, FINISH, TWIN)
 
@@ -97,6 +100,19 @@ class Session:
         self.got_what = False             # ... and the right kind of slip
         self.wrong_tries = 0
         self.attempt_no = 1
+        # how a stuck student behaves (see README: "the stuck student")
+        self.clock = time.time            # replaceable in tests
+        self.pending: Optional[dict] = None   # a tiny question waiting for a number {"expect": value}
+        self.last_wrong: dict = {}        # state -> time of the last wrong try
+        self.slowed: set = set()          # states where we already said "slow down"
+        self.warmed: set = set()          # states where a frozen student got a warm-up question
+        self.last_hint_ts = 0.0
+        self.tried_since_hint = True
+        self.hint_mash = 0
+        self.why_next: Optional[str] = None
+        self.why_pushed = False
+        self.takeaway: Optional[str] = None
+        self.redo_done = False
         self.focus: list = []             # line indices circled on the photo ("somewhere here"), never just one line
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
@@ -231,6 +247,8 @@ class Session:
         etype = event.get("type", "")
         p = event.get("payload", {}) or {}
         self.last_activity = time.time()
+        if etype in ("say", "submit", "conflict_answer", "pick_line", "pick_rule", "new_attempt"):
+            self.tried_since_hint = True
         fn = getattr(self, f"_on_{etype}", None)
         if fn is None:
             self._say("off_track", prompt=self._prompt())
@@ -408,14 +426,15 @@ class Session:
             self._mark_found()
             self.found_first_try = self.wrong_tries == 0
             self._say("explain_right", topic=topic, step=self.texts[k])
-            if rid != "unknown":
-                self._enter_conflict()
-            else:
-                self._enter_fix()
+            self.why_next = "conflict" if rid != "unknown" else "fix"
+            self.state = WHY
+            self._say("why_ask")
             return
         if what_wrong:
             self.wrong_tries += 1
             self._say("explain_what_wrong")
+            if self._note_wrong():
+                return
             self._bump("wrong")
             if self.state == LOCATE and self.struggle.rung >= 1:
                 self._give_hint()
@@ -504,7 +523,7 @@ class Session:
         text = str(p.get("text", "")).strip()
         if not text:
             return
-        if self.state not in MATH_STATES:
+        if self.state not in MATH_STATES or self.pending:
             self._on_say({"text": text})
             return
         self._student(text)
@@ -530,6 +549,8 @@ class Session:
                 self._say("fix_right")
                 return
             self._say("fix_wrong", prev_line=self._prev_text())
+            if self._note_wrong():
+                return
             self._bump("wrong")
             if self.state == FIX and self.struggle.rung >= 1:
                 self._give_hint()
@@ -540,16 +561,21 @@ class Session:
                 self._after_fixed()
                 return
             self._say("finish_wrong")
+            if self._note_wrong():
+                return
             self._bump("wrong")
             return
         if self.state == TWIN:
             if self._final_ok(self.twin, text):
                 self.twin_solved = True
-                self.state = DONE
                 self._say("twin_right")
-                self._say("done")
+                self._say(self._praise_move())
+                self.state = REFLECT
+                self._say("reflect_ask")
                 return
             self._say("twin_wrong")
+            if self._note_wrong():
+                return
             self._bump("wrong")
 
     def _final_ok(self, problem: str, text: str) -> bool:
@@ -616,6 +642,7 @@ class Session:
         if an.ok:
             for l in self.lines:
                 l["status"] = "ok"
+            self.redo_done = True
             self._say("redo_all_correct")
             self._enter_twin()
             return
@@ -629,6 +656,57 @@ class Session:
             self._student("Skip for now")
             self._enter_twin()
 
+    # ------------------------------------------------------------------ "why?" right after the aha; a rule to keep at the end
+    def _on_why(self, text: str) -> None:
+        """Self-explanation: the student says WHY it was wrong, in their own words. Not graded harshly."""
+        self._student(text)
+        kind = classify(text)
+        if kind in ("confused", "answer_request"):
+            self._say("why_skip")
+        elif len(text.split()) < 3 and not explain.read_keywords(text, self.texts).kinds and not self.why_pushed:
+            self.why_pushed = True
+            self._say("why_more")
+            return
+        else:
+            self.attempts.append({"state": WHY, "text": text})
+            self._say("why_ok")
+        self._after_why()
+
+    def _after_why(self) -> None:
+        if self.why_next == "conflict":
+            self._enter_conflict()
+        else:
+            self._enter_fix()
+
+    def _praise_move(self) -> str:
+        """Praise the strategy, not the student's brain."""
+        if self.redo_done:
+            return "praise_redo"
+        if self.found_first_try and not self.hints_used.get(LOCATE):
+            return "praise_nohint"
+        if any(m.move == "hint_answer_misfit" for m in self.messages):
+            return "praise_checked"
+        return "praise_kept_going"
+
+    def _on_reflect(self, text: str) -> None:
+        self._student(text)
+        self.takeaway = text[:200]
+        self.attempts.append({"state": REFLECT, "text": self.takeaway})
+        self._say("reflect_thanks", rule=self.takeaway)
+        self.state = DONE
+        self._say("done")
+
+    def _on_skip(self, p: dict) -> None:
+        if self.state == WHY:
+            self._student("Skip")
+            self._say("why_skip")
+            self._after_why()
+        elif self.state == REFLECT:
+            self._student("Skip")
+            self._say("reflect_skip")
+            self.state = DONE
+            self._say("done")
+
     def _enter_twin(self) -> None:
         self.twin = pick_twin(self.diag.rule_id if self.diag else "unknown", self.analysis.mode, self.texts[0])
         self.state = TWIN
@@ -637,6 +715,14 @@ class Session:
     def _on_say(self, p: dict) -> None:
         text = str(p.get("text", "")).strip()
         if not text:
+            return
+        if self.pending and self._answer_pending(text):
+            return
+        if self.state == WHY:
+            self._on_why(text)
+            return
+        if self.state == REFLECT:
+            self._on_reflect(text)
             return
         kind = classify(text)
         if kind == "other" and self.state in MATH_STATES and checker.parse_line(text).ok:
@@ -661,7 +747,13 @@ class Session:
             self._say("off_track", prompt=self._prompt())
 
     def _on_idle(self, p: dict) -> None:
-        if self.state in (CONFIRM, DONE, HANDOFF):
+        if self.state in (CONFIRM, DONE, HANDOFF, REDO, WHY, REFLECT):
+            return
+        if self.state not in self.warmed and self.state != CONFIDENCE:
+            self.warmed.add(self.state)          # frozen: a sure win first, no struggle points
+            q, v = self._warmup()
+            self.pending = {"expect": v}
+            self._say("freeze_q", q=q)
             return
         self._say("idle", prompt=self._prompt())
         self._bump("idle")
@@ -685,6 +777,50 @@ class Session:
             self.state = self.prev_state
             self.struggle.score = 0
             self._say("continue_after_didi", prompt=self._prompt())
+
+    # ------------------------------------------------------------------ the stuck student: guesser, freezer
+    def _note_wrong(self) -> bool:
+        """Two wrong tries in quick succession = guessing. Slow them down once, with one small thing to DO."""
+        now = self.clock()
+        prev = self.last_wrong.get(self.state)
+        self.last_wrong[self.state] = now
+        if prev is None or now - prev >= GUESS_SECONDS or self.state in self.slowed:
+            return False
+        self.slowed.add(self.state)
+        mis = self._answer_misfit() if self.state == LOCATE else None
+        if mis:
+            self.pending = {"expect": mis["lhs_val"]}
+            self._say("slow_down", x=mis["x"])
+        else:
+            self._say("slow_down_generic")
+        return True
+
+    def _warmup(self) -> tuple[str, int]:
+        """A tiny question a frozen student is sure to get right: one quick win restarts thinking."""
+        topic = self._topic()[0] if self.k is not None else ""
+        if "sign" in topic:
+            return "(−2) × (−3)", 6
+        if "squar" in topic or "power" in topic:
+            return "3²", 9
+        if "bracket" in topic or "multipl" in topic or "common" in topic:
+            return "2 × (4 + 1)", 10
+        if "fraction" in topic:
+            return "1/2 + 1/2", 1
+        return "7 − 10", -3
+
+    def _answer_pending(self, text: str) -> bool:
+        """The student answers a tiny question (warm-up or slow-down). False if the reply isn't a number."""
+        m = re.search(r"-?\d+(?:\s*/\s*\d+)?", text.replace("−", "-"))
+        expect, self.pending = self.pending["expect"], None
+        if not m:
+            return False
+        self._student(text)
+        try:
+            ok = checker._close(sp.nsimplify(m.group(0).replace(" ", "")), expect)
+        except Exception:  # noqa: BLE001
+            ok = False
+        self._say("micro_right" if ok else "micro_wrong", v=_num_text(expect), prompt=self._prompt())
+        return True
 
     # ------------------------------------------------------------------ hints (slow: topic first, then narrower)
     def _topic(self) -> tuple[str, Optional[str]]:
@@ -712,7 +848,7 @@ class Session:
             pr = checker.thread_status(an.lines[0], [pt])
             if pr.holds is False:
                 x = ", ".join(f"{s} = {_num_text(v)}" for s, v in pt.items())
-                return {"x": x, "lhs": _num_text(pr.lhs), "rhs": _num_text(pr.rhs)}
+                return {"x": x, "lhs": _num_text(pr.lhs), "rhs": _num_text(pr.rhs), "lhs_val": pr.lhs}
         return None
 
     def _hint_list(self) -> list[tuple[str, dict]]:
@@ -727,7 +863,7 @@ class Session:
             out.append(("hint_topic", {"topic": topic}))
             mis = self._answer_misfit()
             if mis:
-                out.append(("hint_answer_misfit", mis))
+                out.append(("hint_answer_misfit", {k: v for k, v in mis.items() if k != "lhs_val"}))
             if len(self.lines) > 3:
                 out.append(("hint_region", {}))
             out.append(("hint_pair", {"from_line": from_line, "step": step}))
@@ -781,7 +917,14 @@ class Session:
             self._say("off_track", prompt=self._prompt())
             return
         self._student("💡 Hint please")
-        self._give_hint()
+        now = self.clock()
+        if self.hints_used.get(self.state, 0) >= 1 and not self.tried_since_hint and now - self.last_hint_ts < HINT_GAP:
+            self.hint_mash += 1
+            self._say("hint_try_first")
+            return
+        if self._give_hint():
+            self.last_hint_ts = now
+            self.tried_since_hint = False
 
     # ------------------------------------------------------------------ outputs
     def _didi(self) -> dict:
@@ -808,6 +951,8 @@ class Session:
                 "said_confused": sum(1 for h in self.struggle.history if h["reason"] == "confused"),
                 "idle_90s": sum(1 for h in self.struggle.history if h["reason"] == "idle_90s"),
                 "asked_for_answer": self.answer_requests,
+                "rapid_guessing": len(self.slowed),
+                "skimmed_hints": self.hint_mash,
             },
             "persona": self.persona,
             "minutes": round((time.time() - self.started) / 60, 1),
@@ -835,6 +980,10 @@ class Session:
                     "placeholder": "e.g. x = 3" if checker.parse_line(self.twin).kind != "expr" else "simplified expression"}
         if s == REDO:
             return {"kind": "redo"}
+        if s == WHY:
+            return {"kind": "why"}
+        if s == REFLECT:
+            return {"kind": "reflect"}
         if s == HANDOFF:
             return {"kind": "handoff"}
         if s == DONE:
@@ -877,6 +1026,7 @@ class Session:
             "max_rung": self.max_rung,
             "twin_solved": self.twin_solved,
             "minutes": round((time.time() - self.started) / 60, 1),
+            "takeaway": self.takeaway,
         }
 
 

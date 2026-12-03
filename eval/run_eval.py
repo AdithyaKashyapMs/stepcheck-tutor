@@ -24,7 +24,19 @@ from tutor import checker, config, guard  # noqa: E402
 config.LLM_WORDING = False
 from tutor import explain  # noqa: E402
 explain.read_gemini = lambda *a, **k: None  # explanation reading: keywords only, so the numbers are repeatable
-from tutor.tutor import new_session  # noqa: E402
+from tutor.tutor import new_session as _new_session  # noqa: E402
+
+
+def new_session(**kw):
+    """Eval students take 30 s per action, so hints pressed in a row are not read as skimming."""
+    s = _new_session(**kw)
+    t = [1000.0]
+
+    def tick():
+        t[0] += 30
+        return t[0]
+    s.clock = tick
+    return s
 
 CASES = json.loads((ROOT / "eval" / "cases.json").read_text())
 
