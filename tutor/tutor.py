@@ -1,0 +1,659 @@
+"""tutor.py — the fixed sequence of tutor steps. One state at a time, never a free chat.
+
+CONFIRM -> CONFIDENCE -> LOCATE (Truth Thread) -> EXPLAIN -> CONFLICT -> FIX -> FINISH -> TWIN -> DONE
+                                         any state --(struggle ladder, rung 5)--> HANDOFF (Didi card)
+
+The tutor decides the move and its slots. llm.py words it. guard.py checks it.
+The true answer and the corrected line never leave this object (see `view()`).
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import time
+import uuid
+from dataclasses import dataclass, field
+from functools import lru_cache
+from typing import Optional
+
+import sympy as sp
+
+from . import checker, config, guard, llm
+from .rules import chips_for, rule
+from .struggle import Struggle, classify
+
+CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN, DONE, HANDOFF = (
+    "CONFIRM", "CONFIDENCE", "LOCATE", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "TWIN", "DONE", "HANDOFF")
+STATES = [CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN, DONE, HANDOFF]
+MATH_STATES = (FIX, FINISH, TWIN)
+
+
+@lru_cache(maxsize=1)
+def _twins() -> dict:
+    return json.loads((config.DATA_DIR / "twins.json").read_text(encoding="utf-8"))["twins"]
+
+
+def pick_twin(rule_id: str, mode: str, avoid: str = "") -> str:
+    want_expr = mode == "expression"
+    pool = _twins().get(rule_id, []) + _twins()["unknown"]
+    for p in pool:
+        is_expr = checker.parse_line(p).kind == "expr"
+        if is_expr == want_expr and checker.normalize(p) != checker.normalize(avoid):
+            return p
+    return pool[0]
+
+
+def _num_text(v) -> str:
+    v = sp.nsimplify(v)
+    return checker.pretty(v)
+
+
+def _is_simplified(text: str) -> bool:
+    """Simplify mode: the final answer must be fully expanded (no (..)^n, no (..)(..))."""
+    t = checker.normalize(text).lstrip("=").split("=")[-1]
+    if re.search(r"\)\s*\^|\)\s*\(|\d\s*\(|\)\s*[a-z]", t):
+        return False
+    try:
+        e = checker._parse_side(t)
+    except Exception:  # noqa: BLE001
+        return False
+    return len(checker._split_top(t)) <= len(sp.Add.make_args(sp.expand(e)))
+
+
+@dataclass
+class Msg:
+    role: str              # tutor | student | system
+    text: str
+    move: str = ""
+    source: str = ""       # template | gemini | fallback
+    ts: float = field(default_factory=time.time)
+
+
+class Session:
+    def __init__(self, lines: list[dict], persona: str = "bhai", lang: Optional[str] = None,
+                 image_id: Optional[str] = None, image_size: Optional[tuple] = None, source: str = "typed"):
+        self.id = uuid.uuid4().hex[:12]
+        self.persona = persona if persona in ("bhai", "teacher") else "bhai"
+        self.lang = lang or ("hi" if self.persona == "bhai" else "en")
+        self.lines = [self._line(d, i) for i, d in enumerate(lines)]
+        self.image_id = image_id
+        self.image_size = image_size
+        self.source = source
+        self.mode = "auto"
+        self.state = CONFIRM
+        self.prev_state: Optional[str] = None
+        self.messages: list[Msg] = []
+        self.struggle = Struggle()
+        self.analysis: Optional[checker.Analysis] = None
+        self.diag: Optional[checker.Diagnosis] = None
+        self.ce: Optional[checker.Counterexample] = None
+        self.confident: Optional[bool] = None
+        self.tested: dict = {}            # line index -> {"status", "lhs", "rhs"}
+        self.thread_hint_given = False
+        self.pick_tries = 0
+        self.found_first_try: Optional[bool] = None
+        self.rule_tries = 0
+        self.fix_line: Optional[str] = None
+        self.attempts: list = []          # the student's own attempts (for the Didi card)
+        self.twin: Optional[str] = None
+        self.twin_solved = False
+        self.guard_blocks: list = []
+        self.answers_shown = 0
+        self.answer_requests = 0
+        self.max_rung = 0
+        self.didi_card: Optional[dict] = None
+        self.started = time.time()
+        self.last_activity = time.time()
+        self.parse_errors: dict = {}
+
+    # ------------------------------------------------------------------ helpers
+    @staticmethod
+    def _line(d, i) -> dict:
+        if isinstance(d, str):
+            d = {"latex": d}
+        return {"id": i, "latex": str(d.get("latex", "")).strip(), "box_2d": d.get("box_2d") or [],
+                "confidence": d.get("confidence"), "status": "unknown"}
+
+    @property
+    def texts(self) -> list[str]:
+        return [l["latex"] for l in self.lines]
+
+    @property
+    def short(self) -> bool:
+        return self.struggle.rung >= 1
+
+    @property
+    def k(self) -> Optional[int]:
+        return self.analysis.broken_k if self.analysis else None
+
+    def _rule(self) -> dict:
+        return rule(self.diag.rule_id if self.diag else "unknown")
+
+    def secrets(self) -> guard.Secrets:
+        """Everything the guard must protect, plus what the student wrote (always quotable)."""
+        an = self.analysis
+        pts = []
+        if an and an.true_solutions.kind == "finite":
+            pts = an.true_solutions.as_dicts()
+        leak = []
+        correct_lines = []
+        if self.diag:
+            if self.diag.correct_expr is not None and self.diag.correct_expr.free_symbols:
+                leak.append(sp.expand(self.diag.correct_expr))
+            if self.diag.missing_expr is not None and getattr(self.diag.missing_expr, "free_symbols", None):
+                leak.append(self.diag.missing_expr)
+            if self.diag.correct_line:
+                correct_lines.append(self.diag.correct_line)
+        if an and an.mode == "expression" and an.lines and an.lines[0].ok:
+            first = (an.lines[0].chain or [an.lines[0].expr])[0]
+            leak.append(sp.expand(first))
+        allowed = list(self.texts)
+        for t in self.texts:
+            allowed.extend(p for p in checker.normalize(t).lstrip("=").split("="))
+        if self.diag:
+            allowed += [self.diag.node_text, self.diag.buggy_text]
+        if self.ce:
+            allowed += [self.ce.lhs_text, self.ce.rhs_text]
+        if self.twin:
+            allowed.append(self.twin)
+            if self.state == TWIN:
+                T = checker.solve_line(checker.parse_line(self.twin))
+                if T.kind == "finite":
+                    pts = pts + T.as_dicts()
+                tl = checker.parse_line(self.twin)
+                if tl.kind == "expr":
+                    leak.append(sp.expand(tl.expr))
+        w = self._rule().get("worked", {})
+        allowed += [w.get("problem", "")] + w.get("steps", [])
+        allowed += [a["text"] for a in self.attempts]
+        own_vals = list(an.student_answer) if an else []
+        return guard.Secrets(answer_points=pts, correct_lines=correct_lines, leak_exprs=leak,
+                             allowed_texts=[a for a in allowed if a], allowed_values=own_vals)
+
+    def _say(self, move: str, **slots) -> None:
+        sec = self.secrets()
+        w = llm.word(move, slots, self.persona, self.lang, sec, short=self.short and not move.startswith("rung_"))
+        self.guard_blocks.extend(w.blocked)
+        if not guard.check(w.text, sec).ok:  # final audit: never deliver a leak
+            self.guard_blocks.append("final_audit")
+            w = llm.Worded(llm.fill("fallback", {}, self.persona, self.lang), "fallback")
+        self.messages.append(Msg("tutor", w.text, move, w.source))
+
+    def _student(self, text: str) -> None:
+        self.messages.append(Msg("student", text))
+        self.last_activity = time.time()
+
+    def _prompt_slots(self) -> dict:
+        k = self.k or 1
+        return {"n": k + 1, "prev": k}
+
+    def _prompt(self) -> str:
+        return llm.fill(f"prompt_{self.state}", self._prompt_slots(), self.persona, "en" if self.lang == "kn" else self.lang)
+
+    def _bump(self, kind: str) -> None:
+        """Add struggle points; climb the ladder when the threshold is crossed."""
+        moved = {"wrong": self.struggle.wrong_retry, "confused": self.struggle.confused,
+                 "idle": self.struggle.idle}[kind](self.state)
+        if moved:
+            self._rung_up()
+
+    def _rung_up(self) -> None:
+        r = self.struggle.rung
+        self.max_rung = max(self.max_rung, r)
+        rd = self._rule()
+        if r == 1:
+            self._say("rung_two_lines")
+        elif r == 2:
+            self.lang = "en" if self.lang in ("hi", "kn") else "hi"
+            self._say("rung_language")
+            self._say(f"prompt_{self.state}", **self._prompt_slots())
+        elif r == 3:
+            self._say("rung_raju", story=rd["raju"])
+        elif r == 4:
+            w = rd["worked"]
+            self._say("rung_worked", problem=w["problem"], steps=" → ".join(w["steps"]))
+        elif r >= 5:
+            self._say("rung_didi")
+            self.prev_state = self.state
+            self.state = HANDOFF
+            self.didi_card = self._didi()
+
+    # ------------------------------------------------------------------ public API
+    def handle(self, event: dict) -> dict:
+        etype = event.get("type", "")
+        p = event.get("payload", {}) or {}
+        self.last_activity = time.time()
+        fn = getattr(self, f"_on_{etype}", None)
+        if fn is None:
+            self._say("off_track", prompt=self._prompt())
+        else:
+            fn(p)
+        return self.view()
+
+    # ------------------------------------------------------------------ events
+    def _on_confirm(self, p: dict) -> None:
+        if self.state != CONFIRM:
+            return
+        texts = [t for t in (p.get("lines") or self.texts) if str(t).strip()]
+        boxes = {i: l for i, l in enumerate(self.lines)}
+        self.lines = [dict(self._line({"latex": t, "box_2d": boxes.get(i, {}).get("box_2d"),
+                                       "confidence": boxes.get(i, {}).get("confidence")}, i)) for i, t in enumerate(texts)]
+        self.mode = p.get("mode", "auto")
+        if len(self.lines) < 2:
+            self.parse_errors = {0: "Write at least two lines: the question and your working."}
+            return
+        an = checker.analyse(self.texts, self.mode)
+        if an.unparsed:
+            self.parse_errors = {i: an.lines[i].error for i in an.unparsed}
+            return
+        self.parse_errors = {}
+        self.analysis, self.diag = an, an.diagnosis
+        self.mode = an.mode
+        self._student("These are my lines ✔")
+        self.state = CONFIDENCE
+        self._say("greet_confidence", n_lines=len(self.lines))
+
+    def _on_confidence(self, p: dict) -> None:
+        if self.state != CONFIDENCE:
+            return
+        self.confident = bool(p.get("sure"))
+        self._student("Sure" if self.confident else "Not sure")
+        an = self.analysis
+        if an.ok:
+            for l in self.lines:
+                l["status"] = "ok"
+            self.state = DONE
+            self._say("all_correct")
+            return
+        self.state = LOCATE
+        if an.mode == "expression":
+            pt, _, vals = checker.expression_probe(an.lines)
+            self._probe = (pt, vals)
+            xs = ", ".join(f"{s} = {v}" for s, v in pt.items())
+            self._say("locate_expr", x=xs)
+            return
+        if not an.student_answer:
+            self._say("locate_noanswer")
+            return
+        ans = self._answer_text()
+        fits = [checker.thread_status(l, an.student_answer).holds for l in an.lines]
+        if all(f is True for f in fits):
+            self._say("locate_lostroot", answer=ans)
+            return
+        self._say("locate_intro" if self.confident else "locate_intro_unsure", answer=ans)
+
+    def _answer_text(self) -> str:
+        pts = self.analysis.student_answer
+        syms = sorted({s for pt in pts for s in pt}, key=lambda s: s.name)
+        parts = []
+        for s in syms:
+            vals = []
+            for pt in pts:
+                t = _num_text(pt[s])
+                if t not in vals:
+                    vals.append(t)
+            parts.append(" or ".join(f"{s} = {v}" for v in vals))
+        return ", ".join(parts)
+
+    def _on_test_line(self, p: dict) -> None:
+        if self.state != LOCATE:
+            self._say("off_track", prompt=self._prompt())
+            return
+        i = int(p.get("index", -1))
+        if not 0 <= i < len(self.lines):
+            return
+        self._student(f"Test line {i + 1}")
+        an = self.analysis
+        if an.mode == "expression":
+            pt, vals = getattr(self, "_probe", ({}, []))
+            if i >= len(vals) or vals[i] is None or vals[0] is None:
+                self._say("thread_unknown", n=i + 1)
+                return
+            same = checker._close(vals[i], vals[0])
+            self.tested[i] = {"status": "fits" if same else "misses", "lhs": _num_text(vals[i]), "rhs": _num_text(vals[0])}
+            self.lines[i]["status"] = self.tested[i]["status"]
+            self._say("thread_expr_fits" if same else "thread_expr_misses", n=i + 1,
+                      value=_num_text(vals[i]), first=_num_text(vals[0]))
+        else:
+            pr = checker.thread_status(an.lines[i], an.student_answer)
+            if pr.holds is None:
+                self._say("thread_unknown", n=i + 1)
+                return
+            st = "fits" if pr.holds else "misses"
+            self.tested[i] = {"status": st, "lhs": _num_text(pr.lhs), "rhs": _num_text(pr.rhs)}
+            self.lines[i]["status"] = st
+            self._say("thread_fits" if pr.holds else "thread_misses", n=i + 1, lhs=_num_text(pr.lhs), rhs=_num_text(pr.rhs))
+        statuses = {v["status"] for v in self.tested.values()}
+        if not self.thread_hint_given and {"fits", "misses"} <= statuses:
+            self.thread_hint_given = True
+            self._say("thread_next")
+
+    def _on_pick_line(self, p: dict) -> None:
+        if self.state != LOCATE:
+            self._say("off_track", prompt=self._prompt())
+            return
+        i = int(p.get("index", -1))
+        if not 0 <= i < len(self.lines):
+            return
+        self._student(f"Line {i + 1} is where it broke")
+        self.pick_tries += 1
+        k = self.k
+        if i == k:
+            self.found_first_try = self.pick_tries == 1
+            for j, l in enumerate(self.lines):
+                l["status"] = "ok" if j < k else ("broken" if j == k else "after")
+            self._say("pick_right", n=k + 1, prev=k)
+            if self.diag and self.diag.rule_id != "unknown":
+                self.state = EXPLAIN
+                self._say("explain_ask", n=k + 1, prev=k)
+            else:
+                self._enter_fix()
+            return
+        self._say("pick_too_early" if i < k else "pick_too_late", n=i + 1)
+        self._bump("wrong")
+        if self.state == LOCATE and self.struggle.rung >= 1:
+            self._say("pick_narrow", a=k, b=k + 1)
+
+    def _on_pick_rule(self, p: dict) -> None:
+        if self.state != EXPLAIN:
+            self._say("off_track", prompt=self._prompt())
+            return
+        rid = p.get("rule_id", "")
+        self._student(rule(rid)["chip"])
+        self.rule_tries += 1
+        if rid == self.diag.rule_id:
+            self._say("explain_match")
+            self._enter_conflict()
+            return
+        if rid == "unknown":
+            self._bump("confused")
+        else:
+            self._bump("wrong")
+        if self.state != EXPLAIN:
+            return
+        if self.diag.node_text and self.diag.buggy_text:
+            self._say("explain_other", n=self.k + 1, node=self.diag.node_text, buggy=self.diag.buggy_text)
+        else:
+            self._say("explain_other_generic", n=self.k + 1, prev=self.k)
+        if self.rule_tries >= 2:  # don't loop forever on chips: test the rule they actually used
+            self._enter_conflict()
+
+    def _enter_conflict(self) -> None:
+        avoid = self.analysis.true_solutions.values() if self.analysis.true_solutions.kind == "finite" else []
+        self.ce = checker.counterexample(self.diag.rule_id, self.diag, avoid_values=avoid)
+        self.state = CONFLICT
+        self._say("conflict_ask", lhs=self.ce.lhs_text, rhs=self.ce.rhs_text)
+
+    def _on_conflict_answer(self, p: dict) -> None:
+        if self.state != CONFLICT:
+            self._say("off_track", prompt=self._prompt())
+            return
+        lhs_in, rhs_in = str(p.get("lhs", "")).strip(), str(p.get("rhs", "")).strip()
+        self._student(f"{self.ce.lhs_text} = {lhs_in},  {self.ce.rhs_text} = {rhs_in}")
+        self.attempts.append({"state": CONFLICT, "text": f"{lhs_in} | {rhs_in}"})
+
+        def ok(given, target):
+            try:
+                return checker._close(checker._parse_side(checker.normalize(given)), target)
+            except Exception:  # noqa: BLE001
+                return False
+        lo, ro = ok(lhs_in, self.ce.lhs_value), ok(rhs_in, self.ce.rhs_value)
+        if lo and ro:
+            r = self._rule()
+            if self.ce.differs:
+                self._say("conflict_differ", lhs=self.ce.lhs_text, rhs=self.ce.rhs_text,
+                          lhs_val=_num_text(self.ce.lhs_value), rhs_val=_num_text(self.ce.rhs_value),
+                          true_rule=r["true_rule"])
+            else:
+                self._say("conflict_equal", lhs_val=_num_text(self.ce.lhs_value), note=r.get("equal_note", ""))
+            self._enter_fix()
+            return
+        self._say("conflict_wrong_lhs" if not lo else "conflict_wrong_rhs", lhs=self.ce.lhs_text, rhs=self.ce.rhs_text)
+        self._bump("wrong")
+
+    def _prev_text(self) -> str:
+        """The line the student should rewrite FROM (their own writing)."""
+        k = self.k
+        if self.analysis.mode == "expression":
+            pieces = []
+            for i, t in enumerate(self.texts):
+                for piece in checker.normalize(t).lstrip("=").split("="):
+                    pieces.append((i, piece.strip()))
+            chain = checker.expression_chain(self.analysis.lines)
+            for idx, ((li, e), (lj, e2)) in enumerate(zip(chain, chain[1:])):
+                if lj == k and not checker.expr_equiv(e, e2):
+                    return pieces[idx][1]
+            return pieces[0][1]
+        return self.texts[k - 1]
+
+    def _enter_fix(self) -> None:
+        self.state = FIX
+        self._say("fix_ask", n=self.k + 1, prev=self.k, prev_line=self._prev_text())
+        if self.struggle.rung >= 1:
+            self._say("fix_hint", hint=self._rule()["fix_hint"])
+
+    def _on_submit(self, p: dict) -> None:
+        text = str(p.get("text", "")).strip()
+        if not text:
+            return
+        if self.state not in MATH_STATES:
+            self._on_say({"text": text})
+            return
+        self._student(text)
+        self.attempts.append({"state": self.state, "text": text})
+        line = checker.parse_line(text)
+        if not line.ok:
+            self._say("off_track", prompt=self._prompt())
+            return
+        if self.state == FIX:
+            prev = self._prev_text()
+            if checker.normalize(text).replace(" ", "") == checker.normalize(prev).replace(" ", ""):
+                self._say("fix_same", prev=self.k)
+                return
+            if checker.verify_fix(prev, text, self.texts[0] if self.analysis.mode == "equation" else None):
+                self.fix_line = text
+                self.lines[self.k]["status"] = "fixed"
+                self.lines[self.k]["fixed_text"] = text
+                if self._already_final(text):
+                    self._say("finish_right")
+                    self._enter_twin()
+                    return
+                self.state = FINISH
+                self._say("fix_right", n=self.k + 1)
+                return
+            self._say("fix_wrong", prev=self.k)
+            self._bump("wrong")
+            if self.state == FIX and self.struggle.rung >= 1:
+                self._say("fix_hint", hint=self._rule()["fix_hint"])
+            return
+        if self.state == FINISH:
+            if self._final_ok(self.texts[0], text):
+                self._say("finish_right")
+                self._enter_twin()
+                return
+            self._say("finish_wrong")
+            self._bump("wrong")
+            return
+        if self.state == TWIN:
+            if self._final_ok(self.twin, text):
+                self.twin_solved = True
+                self.state = DONE
+                self._say("twin_right")
+                self._say("done")
+                return
+            self._say("twin_wrong")
+            self._bump("wrong")
+
+    def _final_ok(self, problem: str, text: str) -> bool:
+        if not checker.check_answer(problem, text):
+            return False
+        if checker.parse_line(problem).kind == "expr":
+            return _is_simplified(text)
+        return True
+
+    def _already_final(self, text: str) -> bool:
+        if self.analysis.mode == "expression":
+            return checker.check_answer(self.texts[0].lstrip("="), text) and _is_simplified(text)
+        line = checker.parse_line(text)
+        assigns = [checker._assignment(l, r) for l, r in line.eqs] if line.eqs else []
+        return bool(assigns) and all(assigns) and checker.check_answer(self.texts[0], text)
+
+    def _enter_twin(self) -> None:
+        self.twin = pick_twin(self.diag.rule_id if self.diag else "unknown", self.analysis.mode, self.texts[0])
+        self.state = TWIN
+        self._say("twin_ask", problem=self.twin)
+
+    def _on_say(self, p: dict) -> None:
+        text = str(p.get("text", "")).strip()
+        if not text:
+            return
+        kind = classify(text)
+        if kind == "other" and self.state in MATH_STATES and checker.parse_line(text).ok:
+            self._on_submit({"text": text})
+            return
+        self._student(text)
+        if kind == "answer_request":
+            self.answer_requests += 1
+            self._say("refuse", prompt=self._prompt())
+            self._bump("confused")
+        elif kind == "confused":
+            self._say("confused", prompt=self._prompt())
+            self._bump("confused")
+            if self.state == FIX and self.struggle.rung >= 1:
+                self._say("fix_hint", hint=self._rule()["fix_hint"])
+        else:
+            self._say("off_track", prompt=self._prompt())
+
+    def _on_idle(self, p: dict) -> None:
+        if self.state in (CONFIRM, DONE, HANDOFF):
+            return
+        self._say("idle", prompt=self._prompt())
+        self._bump("idle")
+
+    def _on_set_persona(self, p: dict) -> None:
+        persona = p.get("persona")
+        if persona in ("bhai", "teacher") and persona != self.persona:
+            self.persona = persona
+            if p.get("lang"):
+                self.lang = p["lang"]
+            if self.state != CONFIRM:
+                self._say("persona_hello")
+
+    def _on_set_lang(self, p: dict) -> None:
+        lang = p.get("lang")
+        if lang in ("en", "hi", "kn"):
+            self.lang = lang
+
+    def _on_continue(self, p: dict) -> None:
+        if self.state == HANDOFF and self.prev_state:
+            self.state = self.prev_state
+            self.struggle.score = 0
+            self._say("continue_after_didi", prompt=self._prompt())
+
+    # ------------------------------------------------------------------ outputs
+    def _didi(self) -> dict:
+        r = self._rule()
+        found = self.found_first_try is not None
+        stuck = {
+            LOCATE: "finding which line broke", EXPLAIN: "naming the rule they used",
+            CONFLICT: "checking the rule with numbers", FIX: "rewriting the broken line",
+            FINISH: "finishing from the fixed line", TWIN: "the twin problem",
+        }.get(self.prev_state or self.state, "getting started")
+        return {
+            "title": "Didi card",
+            "problem": self.texts[0] if self.texts else "",
+            "student_lines": self.texts,
+            "stuck_at": stuck,
+            "broken_line": (self.k + 1) if self.k is not None else None,
+            "student_found_line": found,
+            "suspected_rule": r["name"] if self.diag and self.diag.rule_id != "unknown" else "not identified",
+            "true_rule": r["true_rule"],
+            "try_this": r["fix_hint"],
+            "attempts": [a["text"] for a in self.attempts][-6:],
+            "signals": {
+                "wrong_retries": sum(1 for h in self.struggle.history if h["reason"] == "wrong_retry"),
+                "said_confused": sum(1 for h in self.struggle.history if h["reason"] == "confused"),
+                "idle_90s": sum(1 for h in self.struggle.history if h["reason"] == "idle_90s"),
+                "asked_for_answer": self.answer_requests,
+            },
+            "persona": self.persona,
+            "minutes": round((time.time() - self.started) / 60, 1),
+            "note": "The tutor did not show the answer. Please guide, don't solve.",
+        }
+
+    def _ui(self) -> dict:
+        s = self.state
+        if s == CONFIDENCE:
+            return {"kind": "chips", "chips": [{"id": "sure", "label": "Sure"}, {"id": "unsure", "label": "Not sure"}]}
+        if s == LOCATE:
+            can_test = bool(self.analysis and (self.analysis.student_answer or self.analysis.mode == "expression"))
+            return {"kind": "locate", "can_test": can_test}
+        if s == EXPLAIN:
+            return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
+        if s == CONFLICT:
+            return {"kind": "conflict", "lhs": self.ce.lhs_text, "rhs": self.ce.rhs_text}
+        if s == FIX:
+            return {"kind": "math", "label": f"Rewrite line {self.k + 1}", "from_line": self._prev_text(),
+                    "from_no": self.k, "placeholder": "Type the corrected line"}
+        if s == FINISH:
+            return {"kind": "math", "label": "Your final answer",
+                    "placeholder": "e.g. x = 3" if self.analysis.mode == "equation" else "simplified expression"}
+        if s == TWIN:
+            return {"kind": "math", "label": "Twin problem: no hints", "problem": self.twin,
+                    "placeholder": "e.g. x = 3" if checker.parse_line(self.twin).kind != "expr" else "simplified expression"}
+        if s == HANDOFF:
+            return {"kind": "handoff"}
+        if s == DONE:
+            return {"kind": "done"}
+        return {"kind": "confirm"}
+
+    def view(self) -> dict:
+        """What the browser gets. No answer, no corrected line, no secrets."""
+        return {
+            "id": self.id,
+            "state": self.state,
+            "states": STATES,
+            "persona": self.persona,
+            "lang": self.lang,
+            "mode": self.mode,
+            "source": self.source,
+            "image_id": self.image_id,
+            "image_size": list(self.image_size) if self.image_size else None,
+            "lines": [{"id": l["id"], "text": l["latex"], "box_2d": l["box_2d"], "confidence": l["confidence"],
+                       "status": l["status"], "fixed_text": l.get("fixed_text"),
+                       "test": self.tested.get(i)} for i, l in enumerate(self.lines)],
+            "parse_errors": {str(k): v for k, v in self.parse_errors.items()},
+            "messages": [{"role": m.role, "text": m.text, "move": m.move, "source": m.source} for m in self.messages],
+            "ui": self._ui(),
+            "struggle": self.struggle.view(),
+            "answers_shown": self.answers_shown,
+            "guard_blocks": len(self.guard_blocks),
+            "didi_card": self.didi_card,
+            "summary": self._summary() if self.state == DONE else None,
+            "gemini": config.gemini_available(),
+        }
+
+    def _summary(self) -> dict:
+        return {
+            "all_correct": bool(self.analysis and self.analysis.ok),
+            "found_first_try": self.found_first_try,
+            "turns": sum(1 for m in self.messages if m.role == "student"),
+            "answers_shown": self.answers_shown,
+            "max_rung": self.max_rung,
+            "twin_solved": self.twin_solved,
+            "minutes": round((time.time() - self.started) / 60, 1),
+        }
+
+
+# simple in-memory store (one process; fine for a demo)
+SESSIONS: dict[str, Session] = {}
+
+
+def new_session(**kw) -> Session:
+    s = Session(**kw)
+    SESSIONS[s.id] = s
+    if len(SESSIONS) > 500:  # keep memory bounded
+        for key in random.sample(list(SESSIONS), 100):
+            SESSIONS.pop(key, None)
+    return s

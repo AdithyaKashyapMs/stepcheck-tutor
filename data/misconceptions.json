@@ -387,7 +387,8 @@
         "sqrt_lost_negative",
         "coefficient_as_term",
         "partial_cancel"
-      ]
+      ],
+      "equal_note": "Both are 0, but 7 is not 2. When something can be 0, dividing by it can throw an answer away."
     },
     {
       "id": "zero_product_nonzero",
@@ -439,7 +440,8 @@
         "divide_by_variable",
         "square_of_sum",
         "formula_denominator"
-      ]
+      ],
+      "equal_note": "Two DIFFERENT numbers, -5 and 5, give the same square. So a square root has two candidates."
     },
     {
       "id": "elimination_sign",
@@ -492,6 +494,7 @@
       "transpose_sign",
       "partial_distribution",
       "square_of_sum"
-    ]
+    ],
+    "equal_note": "Let's look at the line itself instead."
   }
 }

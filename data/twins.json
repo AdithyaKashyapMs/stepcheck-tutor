@@ -1,0 +1,24 @@
+{
+  "_about": "Hand-made twin problems per buggy rule: same trap, different numbers. Answers are never stored here; SymPy solves each twin at runtime.",
+  "twins": {
+    "square_of_sum": ["(x + 2)^2 + x = x^2 + 19", "(x + 5)^2"],
+    "square_of_difference": ["(x - 3)^2 = x^2 - 15", "(x - 6)^2"],
+    "product_missing_middle": ["(x + 2)(x + 3) = x^2 + 16", "(x + 3)(x + 4)"],
+    "partial_distribution": ["4(x + 3) = 28", "3(x + 4) + 2"],
+    "negative_distribution": ["12 - 3(x - 2) = 6", "10 - 2(x - 4)"],
+    "sqrt_of_sum": ["sqrt(x^2 + 9) = 5"],
+    "fraction_add": ["x/3 + x/6 = 4", "x/2 + x/3"],
+    "exponent_rules": ["x^3 x^4", "(x^2)^3"],
+    "partial_cancel": ["(3x + 9)/3 = 7", "(4x + 8)/4"],
+    "transpose_sign": ["5x + 4 = 29"],
+    "coefficient_as_term": ["6x = 42"],
+    "partial_division": ["3x + 9 = 24"],
+    "factor_sign_slip": ["x^2 - 7x + 12 = 0"],
+    "formula_denominator": ["2x^2 - 10x + 12 = 0"],
+    "divide_by_variable": ["x^2 = 5x"],
+    "zero_product_nonzero": ["(x - 2)(x - 5) = 4"],
+    "sqrt_lost_negative": ["(x + 1)^2 = 16"],
+    "elimination_sign": ["3x + y = 10, x + y = 4"],
+    "unknown": ["3x - 4 = 11", "(x + 4)^2"]
+  }
+}
