@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
 import { ChatPanel } from './components/ChatPanel'
 import { ConfirmScreen } from './components/ConfirmScreen'
@@ -8,8 +8,6 @@ import { PhotoPanel } from './components/PhotoPanel'
 import { StartScreen } from './components/StartScreen'
 import type { Draft, InLine, Lang, Meta, Persona, View } from './types'
 
-const IDLE_MS = 90_000
-const ACTIVE = new Set(['CONFIDENCE', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])  // REDO: writing on paper takes time, no idle nudges
 
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null)
@@ -41,16 +39,7 @@ export default function App() {
     }
   }, [view])
 
-  // 90 s idle -> +1 struggle (the tutor nudges)
-  const sendRef = useRef(send)
-  useEffect(() => {
-    sendRef.current = send
-  }, [send])
-  useEffect(() => {
-    if (!view || !ACTIVE.has(view.state)) return
-    const t = setTimeout(() => sendRef.current('idle'), IDLE_MS)
-    return () => clearTimeout(t)
-  }, [view])
+  // No idle timer: the tutor only speaks when the student does something. Thinking quietly is not struggling.
 
   async function confirm(lines: InLine[], mode: string, d: Draft | null = draft) {
     if (!d) return
