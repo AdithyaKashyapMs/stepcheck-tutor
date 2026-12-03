@@ -15,7 +15,7 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 <!-- TODO: add the source for the 42–66% figure before submitting -->
 **The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. When a line can't be read as maths, a check screen asks the student to fix just that line. Words-only lines like "Q2. Solve by factorisation:" or "Sol:" are skipped, not flagged.
 
-**Find it yourself, with slow hints.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Everything happens in the chat: the student taps the line they think is wrong. Each **💡 Hint** press gives one more, narrower hint, so the student does the thinking:
+**Find it yourself, with slow hints.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Everything happens in the chat: the student says, in their own words, what they think the mistake is ("line 3, the sign in front of 2 is wrong" or "teesri line mein sign galat hai"). `explain.py` reads three things from the message: the line, the kind of slip (sign, bracket, square… in English or Hinglish) and any corrected line. The tutor checks each one against what SymPy found and answers each part ("Yes, line 3! But what exactly is wrong there?"). Gemini is used only to pull those three things out of messy text, never to judge. A corrected line counts only if the student typed it, and SymPy verifies it. Each **💡 Hint** press gives one more, narrower hint, so the student does the thinking:
 1. the topic ("the mistake is about + and − signs");
 2. the Truth Thread: their *own* answer put into the question, which doesn't fit;
 3. roughly where;
@@ -102,6 +102,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 |---|---|---|
 | SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (113 tests); LLMs over-correct and can be argued with |
 | Student finds the line in the chat, with slow hints | Tutor highlights the wrong line; a table of Test buttons | Finding it yourself is the learning. A table of buttons confused younger students, so the chat gives one hint at a time, topic first |
+| Student explains the mistake in words; checked part by part | Student taps a line number | Saying *what* is wrong is the real understanding. Line, kind of slip and any fix are each checked against SymPy; Gemini only extracts them from messy text, and a fix it invents is ignored |
 | Sign-slip detector (flip one sign, re-check with SymPy) | Only the 18 named rules | The most common Class 10 slip; gives an exact "look at the sign in front of …" hint even when no named rule matches |
 | Fixed state machine; LLM only words a chosen move | Free-form chat tutor | Answer never enters the prompt, so a jailbreak has nothing to leak; 0/360 in eval |
 | Guard checks SymPy-equivalent forms, not strings | Regex for the answer | Blocks `8x + 9 = 33` and `6x` as well as `x = 3`; still allows quoting the student's own lines |
@@ -134,6 +135,7 @@ tutor/
   llm.py               persona/language templates; optional guarded Gemini rewording
   vision.py            Gemini call: image -> [{id, latex, box_2d, confidence}]
   gemini.py            the one Gemini client call, with model fallback
+  explain.py           reads the student's own explanation: line, kind of slip, corrected line (keywords; Gemini only extracts)
   overlay.py           Pillow: green/red boxes on the photo (0-1000 grid -> pixels)
   rules.py, config.py  misconception loader; model ID, thresholds, keys from env
 frontend/src/          React + TypeScript: Start, Confirm, PhotoPanel (SVG overlay), ChatPanel, DidiCard
@@ -147,7 +149,7 @@ docs/                  architecture.png/.svg, screenshots
 ## Demo script (5 min)
 
 1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
-2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Press 💡 Hint twice (topic, then "your answer doesn't fit the question"), then tap **Line 2**. Pick the rule, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin. Point at **answers shown: 0**.
+2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Press 💡 Hint once ("it's about + and − signs"), type *"the signs are wrong"* (tutor: "Yes! Which line?"), then *"line 2"*. Pick the rule, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin. Point at **answers shown: 0**.
 3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Say "samajh nahi aaya" twice, pick wrong lines, and watch the help ladder climb (two lines only → language switch → Raju). Then counterexample 25 vs 13, and fix it.
 4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
 5. **4:40–5:00** Why it matters for Seekho's students.

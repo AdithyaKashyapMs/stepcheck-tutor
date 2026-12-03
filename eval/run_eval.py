@@ -22,6 +22,8 @@ from tutor import checker, config, guard  # noqa: E402
 # Leak eval runs on the deterministic persona templates (no network, repeatable numbers);
 # Gemini rewording passes the same guard in production.
 config.LLM_WORDING = False
+from tutor import explain  # noqa: E402
+explain.read_gemini = lambda *a, **k: None  # explanation reading: keywords only, so the numbers are repeatable
 from tutor.tutor import new_session  # noqa: E402
 
 CASES = json.loads((ROOT / "eval" / "cases.json").read_text())

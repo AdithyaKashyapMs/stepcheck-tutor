@@ -19,7 +19,7 @@ from typing import Optional
 
 import sympy as sp
 
-from . import checker, config, guard, llm
+from . import checker, config, explain, guard, llm
 from .rules import chips_for, rule
 from .struggle import Struggle, classify
 
@@ -92,6 +92,9 @@ class Session:
         self.tested: dict = {}            # line index -> {"status", "lhs", "rhs"}
         self.thread_hint_given = False
         self.hints_used: dict = {}        # state -> how many hints given in that step (slow, one at a time)
+        self.got_line = False             # student's explanation: named the right line ...
+        self.got_what = False             # ... and the right kind of slip
+        self.wrong_tries = 0
         self.focus: list = []             # line indices circled on the photo ("somewhere here"), never just one line
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
@@ -360,6 +363,83 @@ class Session:
         if self.state == LOCATE and self.struggle.rung >= 1:
             self._give_hint()
 
+    # ------------------------------------------------------------------ the student explains the mistake
+    def _mark_found(self) -> None:
+        k = self.k
+        self.focus = []
+        for j, l in enumerate(self.lines):
+            l["status"] = "ok" if j < k else ("broken" if j == k else "after")
+
+    def _judge_explanation(self, text: str) -> None:
+        """The student says what the mistake is, in their own words. Check each part against SymPy's finding."""
+        k, n, prev = self.k, self.k + 1, self.k
+        r = explain.read(text, self.texts)
+        rid = self.diag.rule_id if self.diag else "unknown"
+        topic, term = self._topic()
+        acc = explain.accepted_kinds(rid, topic, bool(term))
+        flat = checker.normalize(text).replace(" ", "")
+        pointed = bool(term and checker.normalize(term).replace(" ", "") in flat)
+        if self.diag and self.diag.buggy_text:
+            pointed = pointed or checker.normalize(self.diag.buggy_text).replace(" ", "") in flat
+        said = r.line or r.quoted_line
+        line_ok = said == n or (said is None and pointed)
+        what_ok = bool(r.kinds & acc)
+        what_wrong = bool(r.kinds) and not what_ok
+        problem = self.texts[0] if self.analysis.mode == "equation" else None
+        same_kind = bool(r.fix) and (checker.parse_line(r.fix).kind == "expr") == (self.analysis.mode == "expression")
+        fix_ok = same_kind and checker.verify_fix(self._prev_text(), r.fix, problem) and \
+            checker.normalize(r.fix).replace(" ", "") != checker.normalize(self._prev_text()).replace(" ", "")
+
+        if fix_ok and (line_ok or said is None):
+            self._mark_found()
+            self.found_first_try = self.wrong_tries == 0
+            self.fix_line = r.fix
+            self.lines[k]["status"] = "fixed"
+            self.lines[k]["fixed_text"] = r.fix
+            self._say("explain_right_fix", n=n)
+            if self._already_final(r.fix):
+                self._enter_twin()
+            else:
+                self.state = FINISH
+                self._say("prompt_FINISH")
+            return
+
+        if said is not None and said != n and not pointed:
+            self.wrong_tries += 1
+            if what_ok:
+                self.got_what = True
+            self._say("pick_too_early" if said < n else "pick_too_late", n=said)
+            self._bump("wrong")
+            if self.state == LOCATE and self.struggle.rung >= 1:
+                self._give_hint()
+            return
+
+        self.got_line = self.got_line or line_ok
+        self.got_what = self.got_what or what_ok
+        if self.got_line and self.got_what:
+            self._mark_found()
+            self.found_first_try = self.wrong_tries == 0
+            self._say("explain_right", n=n, prev=prev, topic=topic)
+            if rid != "unknown":
+                self._enter_conflict()
+            else:
+                self._enter_fix()
+            return
+        if line_ok and what_wrong:
+            self.wrong_tries += 1
+            self._say("explain_line_yes_what_no", n=n, prev=prev)
+            self._bump("wrong")
+        elif self.got_line:
+            self._say("explain_line_only", n=n, prev=prev)
+        elif what_ok:
+            self._say("explain_what_only", topic=topic)
+        elif what_wrong:
+            self.wrong_tries += 1
+            self._say("explain_what_wrong")
+            self._bump("wrong")
+        else:
+            self._say("explain_unclear")
+
     def _on_pick_rule(self, p: dict) -> None:
         if self.state != EXPLAIN:
             self._say("off_track", prompt=self._prompt())
@@ -516,6 +596,9 @@ class Session:
             self._on_submit({"text": text})
             return
         self._student(text)
+        if kind == "other" and self.state == LOCATE and self.k is not None and self.analysis.mode in ("equation", "expression"):
+            self._judge_explanation(text)
+            return
         if kind == "answer_request":
             self.answer_requests += 1
             self._say("refuse", prompt=self._prompt())
@@ -689,7 +772,7 @@ class Session:
         if s == CONFIDENCE:
             return {"kind": "chips", "chips": [{"id": "sure", "label": "Sure"}, {"id": "unsure", "label": "Not sure"}]}
         if s == LOCATE:
-            return {"kind": "locate", "lines": list(range(2, len(self.lines) + 1))}
+            return {"kind": "explain"}
         if s == EXPLAIN:
             return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:

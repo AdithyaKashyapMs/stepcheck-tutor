@@ -152,9 +152,62 @@ def _photo_session(persona="teacher", lang="en"):
     return s
 
 
-def test_locate_ui_is_line_chips():
+def test_locate_asks_student_to_explain():
     v = _photo_session().view()
-    assert v["ui"] == {"kind": "locate", "lines": [2, 3, 4, 5]}
+    assert v["ui"] == {"kind": "explain"}
+    assert "mistake" in v["messages"][-1]["text"].lower()
+
+
+def _say(s, text):
+    return s.handle({"type": "say", "payload": {"text": text}})
+
+
+def test_explain_right_line_and_reason():
+    s = _photo_session()
+    v = _say(s, "line 3, the minus sign in front of 2 is wrong")
+    assert v["messages"][-2]["move"] == "explain_right" and s.state == "FIX"
+
+
+def test_explain_in_hinglish():
+    s = _photo_session(persona="bhai", lang="hi")
+    _say(s, "teesri line mein sign galat hai")
+    assert s.state == "FIX"
+
+
+def test_explain_reason_then_line():
+    s = _photo_session()
+    assert _say(s, "the sign is wrong")["messages"][-1]["move"] == "explain_what_only" and s.state == "LOCATE"
+    _say(s, "line 3")
+    assert s.state == "FIX"
+
+
+def test_explain_right_line_wrong_reason():
+    s = _photo_session()
+    v = _say(s, "line 3, I squared it wrong")
+    assert v["messages"][-1]["move"] == "explain_line_yes_what_no" and s.state == "LOCATE"
+
+
+def test_explain_wrong_line():
+    s = _photo_session()
+    v = _say(s, "line 4 is wrong")
+    assert v["messages"][-1]["move"] == "pick_too_late" and s.state == "LOCATE"
+
+
+def test_explain_with_a_correct_fix_skips_ahead():
+    s = _photo_session()
+    _say(s, "it should be x(x - 3) - 2(x - 3) = 0")
+    assert s.state == "FINISH" and s.lines[2]["status"] == "fixed"
+
+
+def test_explain_piece_is_not_a_fix():
+    s = _photo_session()
+    _say(s, "2(x - 3) should be negative")
+    assert s.state == "FIX"          # right spot and reason, but they still write the line themselves
+
+
+def test_explain_unclear():
+    s = _photo_session()
+    assert _say(s, "hello")["messages"][-1]["move"] == "explain_unclear"
 
 
 def test_intro_quotes_students_own_answer():

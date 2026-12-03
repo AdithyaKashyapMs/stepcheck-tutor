@@ -109,17 +109,14 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </div>
       )}
 
-      {ui.kind === 'locate' && (
-        <div className="locate">
-          <p className="ask">Which line has the mistake?</p>
-          <div className="chips">
-            {ui.lines.map((n) => (
-              <button key={n} className="chip line-chip" disabled={busy} onClick={() => send('pick_line', { index: n - 1 })}>
-                Line {n}
-              </button>
-            ))}
-          </div>
-        </div>
+      {ui.kind === 'explain' && (
+        <form className="explain" onSubmit={(e) => { e.preventDefault(); say(text) }}>
+          <label className="ask" htmlFor="explain-input">What is the mistake? Tell me in your own words.</label>
+          <textarea id="explain-input" rows={2} value={text} onChange={(e) => setText(e.target.value)} autoFocus
+            placeholder="Which line, and what went wrong in it?"
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); say(text) } }} />
+          <button className="primary" disabled={busy || !text.trim()}>Check my answer</button>
+        </form>
       )}
 
       {ui.kind === 'conflict' && (
@@ -150,7 +147,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </form>
       )}
 
-      {ui.kind !== 'math' && (
+      {ui.kind !== 'math' && ui.kind !== 'explain' && (
         <form className="say" onSubmit={(e) => { e.preventDefault(); say(text) }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Say something… (e.g. pata nahi)" aria-label="Message" />
           <button className="ghost" disabled={busy || !text.trim()}>Send</button>
