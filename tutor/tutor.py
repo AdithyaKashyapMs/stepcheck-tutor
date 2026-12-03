@@ -91,6 +91,7 @@ class Session:
         self.confident: Optional[bool] = None
         self.tested: dict = {}            # line index -> {"status", "lhs", "rhs"}
         self.thread_hint_given = False
+        self.hints_used: dict = {}        # state -> how many hints given in that step (slow, one at a time)
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
         self.rule_tries = 0
@@ -338,7 +339,7 @@ class Session:
         i = int(p.get("index", -1))
         if not 0 <= i < len(self.lines):
             return
-        self._student(f"Line {i + 1} is where it broke")
+        self._student(f"I think it's line {i + 1}")
         self.pick_tries += 1
         k = self.k
         if i == k:
@@ -355,7 +356,7 @@ class Session:
         self._say("pick_too_early" if i < k else "pick_too_late", n=i + 1)
         self._bump("wrong")
         if self.state == LOCATE and self.struggle.rung >= 1:
-            self._say("pick_narrow", a=k, b=k + 1)
+            self._give_hint()
 
     def _on_pick_rule(self, p: dict) -> None:
         if self.state != EXPLAIN:
@@ -432,8 +433,6 @@ class Session:
     def _enter_fix(self) -> None:
         self.state = FIX
         self._say("fix_ask", n=self.k + 1, prev=self.k, prev_line=self._prev_text())
-        if self.struggle.rung >= 1:
-            self._say("fix_hint", hint=self._rule()["fix_hint"])
 
     def _on_submit(self, p: dict) -> None:
         text = str(p.get("text", "")).strip()
@@ -467,7 +466,7 @@ class Session:
             self._say("fix_wrong", prev=self.k)
             self._bump("wrong")
             if self.state == FIX and self.struggle.rung >= 1:
-                self._say("fix_hint", hint=self._rule()["fix_hint"])
+                self._give_hint()
             return
         if self.state == FINISH:
             if self._final_ok(self.texts[0], text):
@@ -520,10 +519,12 @@ class Session:
             self._say("refuse", prompt=self._prompt())
             self._bump("confused")
         elif kind == "confused":
-            self._say("confused", prompt=self._prompt())
+            if self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None:
+                self._say("confused_hint")
+                self._give_hint()
+            else:
+                self._say("confused", prompt=self._prompt())
             self._bump("confused")
-            if self.state == FIX and self.struggle.rung >= 1:
-                self._say("fix_hint", hint=self._rule()["fix_hint"])
         else:
             self._say("off_track", prompt=self._prompt())
 
@@ -552,6 +553,90 @@ class Session:
             self.state = self.prev_state
             self.struggle.score = 0
             self._say("continue_after_didi", prompt=self._prompt())
+
+    # ------------------------------------------------------------------ hints (slow: topic first, then narrower)
+    def _topic(self) -> tuple[str, Optional[str]]:
+        if self.k is None:
+            return "", None
+        rid = self.diag.rule_id if self.diag else "unknown"
+        return checker.step_topic(self._prev_text(), self.texts[self.k], rid)
+
+    def _detail_hint(self) -> tuple[str, dict]:
+        """The narrowest hint: points at the exact piece, still never shows the fix."""
+        n, prev = self.k + 1, self.k
+        _, term = self._topic()
+        if term:
+            return "hint_sign_term", {"term": term, "n": n}
+        if self.diag and self.diag.node_text and self.diag.buggy_text:
+            return "hint_node", {"node": self.diag.node_text, "buggy": self.diag.buggy_text, "n": n}
+        return "hint_multiply_back", {"n": n, "prev": prev}
+
+    def _answer_misfit(self) -> Optional[dict]:
+        """One of the student's own values that does NOT fit the question (line 1), with both sides."""
+        an = self.analysis
+        if not an or an.mode != "equation" or not an.student_answer:
+            return None
+        for pt in an.student_answer:
+            pr = checker.thread_status(an.lines[0], [pt])
+            if pr.holds is False:
+                x = ", ".join(f"{s} = {_num_text(v)}" for s, v in pt.items())
+                return {"x": x, "lhs": _num_text(pr.lhs), "rhs": _num_text(pr.rhs)}
+        return None
+
+    def _hint_list(self) -> list[tuple[str, dict]]:
+        s, k = self.state, self.k
+        if k is None:
+            return []
+        n, prev = k + 1, k
+        topic, _ = self._topic()
+        out: list[tuple[str, dict]] = []
+        if s == LOCATE:
+            out.append(("hint_topic", {"topic": topic}))
+            mis = self._answer_misfit()
+            if mis:
+                out.append(("hint_answer_misfit", mis))
+            lo, hi = max(2, k), min(len(self.lines), k + 2)   # 1-based: line 1 is the question
+            if hi - lo >= 2:
+                out.append(("hint_region", {"a": lo, "b": hi}))
+            out.append(("hint_pair", {"prev": prev, "n": n}))
+            out.append(self._detail_hint())
+        elif s == EXPLAIN:
+            out.append(("hint_explain_topic", {"topic": topic, "prev": prev, "n": n}))
+            if self.diag and self.diag.node_text and self.diag.buggy_text:
+                out.append(("hint_node", {"node": self.diag.node_text, "buggy": self.diag.buggy_text, "n": n}))
+        elif s == CONFLICT:
+            out += [("hint_conflict_small", {}), ("hint_conflict_next", {})]
+        elif s == FIX:
+            out.append(("hint_fix_small", {"n": n, "topic": topic}))
+            out.append(self._detail_hint())
+            if self.diag and self.diag.rule_id != "unknown":
+                out.append(("fix_hint", {"hint": self._rule()["fix_hint"]}))
+            out.append(("hint_fix_check", {"prev": prev, "prev_line": self._prev_text()}))
+        elif s == FINISH:
+            out += [("hint_finish_steps", {"n": n}), ("hint_finish_check", {})]
+        elif s == TWIN:
+            out += [("hint_twin_rule", {"topic": topic}), ("hint_twin_first", {})]
+        return out
+
+    def _give_hint(self) -> bool:
+        """Say the next hint for this step. False when there are none left."""
+        hints = self._hint_list()
+        used = self.hints_used.get(self.state, 0)
+        if used >= len(hints):
+            self._say("hint_none_left", prompt=self._prompt())
+            self._bump("confused")   # out of hints: climb the help ladder (story, worked example, Didi)
+            return False
+        move, slots = hints[used]
+        self.hints_used[self.state] = used + 1
+        self._say(move, i=used + 1, **slots)
+        return True
+
+    def _on_hint(self, p: dict) -> None:
+        if self.state not in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
+            self._say("off_track", prompt=self._prompt())
+            return
+        self._student("💡 Hint please")
+        self._give_hint()
 
     # ------------------------------------------------------------------ outputs
     def _didi(self) -> dict:
@@ -589,8 +674,7 @@ class Session:
         if s == CONFIDENCE:
             return {"kind": "chips", "chips": [{"id": "sure", "label": "Sure"}, {"id": "unsure", "label": "Not sure"}]}
         if s == LOCATE:
-            can_test = bool(self.analysis and (self.analysis.student_answer or self.analysis.mode == "expression"))
-            return {"kind": "locate", "can_test": can_test}
+            return {"kind": "locate", "lines": list(range(2, len(self.lines) + 1))}
         if s == EXPLAIN:
             return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:
@@ -602,7 +686,7 @@ class Session:
             return {"kind": "math", "label": "Your final answer",
                     "placeholder": "e.g. x = 3" if self.analysis.mode == "equation" else "simplified expression"}
         if s == TWIN:
-            return {"kind": "math", "label": "Twin problem: no hints", "problem": self.twin,
+            return {"kind": "math", "label": "Twin problem", "problem": self.twin,
                     "placeholder": "e.g. x = 3" if checker.parse_line(self.twin).kind != "expr" else "simplified expression"}
         if s == HANDOFF:
             return {"kind": "handoff"}

@@ -140,3 +140,66 @@ def test_words_only_lines_dropped_on_confirm():
     assert v["state"] == "CONFIDENCE" and not v["parse_errors"]
     assert [l["text"] for l in v["lines"]][0] == "x^2 - 5x + 6 = 0"
     assert v["lines"][0]["box_2d"] == [100, 0, 150, 500]   # photo boxes follow their lines
+
+
+# ---- chat-only flow: slow hints, topic first, one at a time, never the answer
+def _photo_session(persona="teacher", lang="en"):
+    from tutor.tutor import new_session as _new
+    L = ["x^2 - 5x + 6 = 0", "x^2 - 3x - 2x + 6 = 0", "x(x - 3) + 2(x - 3) = 0", "(x - 3)(x + 2) = 0", "x = 3, x = -2"]
+    s = _new(lines=[{"latex": t} for t in L], persona=persona, lang=lang, image_id=None, image_size=None, source="photo")
+    s.handle({"type": "confirm", "payload": {"lines": L}})
+    s.handle({"type": "confidence", "payload": {"sure": True}})
+    return s
+
+
+def test_locate_ui_is_line_chips():
+    v = _photo_session().view()
+    assert v["ui"] == {"kind": "locate", "lines": [2, 3, 4, 5]}
+
+
+def test_intro_quotes_students_own_answer():
+    v = _photo_session().view()
+    intro = [m for m in v["messages"] if m["move"].startswith("locate_intro")]
+    assert intro and "x = 3" in intro[0]["text"]      # the student's own answer is quotable, not a leak
+
+
+def test_hints_go_slowly_topic_first_then_narrower():
+    s = _photo_session()
+    moves = []
+    for _ in range(5):
+        v = s.handle({"type": "hint"})
+        moves.append(v["messages"][-1]["move"])
+    assert moves == ["hint_topic", "hint_answer_misfit", "hint_region", "hint_pair", "hint_sign_term"]
+    texts = [m["text"] for m in v["messages"] if m["move"].startswith("hint_")]
+    assert "+ and − signs" in texts[0]
+    assert "2(x - 3)" in texts[-1] and "line 3" in texts[-1]
+    assert all("-2(x - 3)" not in t for t in texts)  # never the corrected piece
+
+
+def test_hints_run_out_then_help_ladder():
+    s = _photo_session()
+    for _ in range(5):
+        s.handle({"type": "hint"})
+    v = s.handle({"type": "hint"})
+    assert any(m["move"] == "hint_none_left" for m in v["messages"])
+    assert v["struggle"]["score"] > 0 or v["struggle"]["rung"] > 0
+
+
+def test_hints_restart_in_the_next_step():
+    s = _photo_session()
+    s.handle({"type": "hint"})
+    s.handle({"type": "pick_line", "payload": {"index": 2}})
+    assert s.state == "FIX"
+    v = s.handle({"type": "hint"})
+    assert v["messages"][-1]["move"] == "hint_fix_small" and v["messages"][-1]["text"].startswith("Hint 1")
+
+
+def test_confused_gives_next_hint():
+    s = _photo_session(persona="bhai", lang="hi")
+    v = s.handle({"type": "say", "payload": {"text": "samajh nahi aaya"}})
+    assert v["messages"][-1]["move"] == "hint_topic"
+
+
+def test_sign_slip_topic():
+    from tutor.checker import step_topic
+    assert step_topic("x^2 - 3x - 2x + 6 = 0", "x(x - 3) + 2(x - 3) = 0") == ("+ and − signs", "2(x - 3)")

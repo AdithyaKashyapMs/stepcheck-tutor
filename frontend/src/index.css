@@ -394,3 +394,13 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
 .edit-row.note { opacity: .6; }
 .note-text { color: var(--text-2); font-size: .95rem; }
 .loading { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 48px; color: var(--text-2); font-weight: 600; }
+
+/* chat-only locate + hint button */
+.locate { display: grid; gap: 8px; }
+.ask { margin: 0; font-weight: 700; }
+.line-chip { min-width: 84px; }
+.quick { align-items: center; }
+.hint-btn { margin-right: auto; border: 1px solid rgba(255, 179, 31, .5); background: var(--amber-soft); color: var(--amber);
+  border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: .88rem; }
+.hint-btn:hover:not(:disabled) { background: var(--amber); color: #1a1200; }
+.msg.tutor.is-hint .bubble { border-color: rgba(255, 179, 31, .35); }

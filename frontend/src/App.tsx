@@ -124,8 +124,6 @@ export default function App() {
         <main className="tutor-layout">
           <MatchHeader view={view} />
           <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size}
-            locate={view.state === 'LOCATE'} canTest={view.ui.kind === 'locate' && view.ui.can_test} busy={busy}
-            onTest={(i) => send('test_line', { index: i })} onPick={(i) => send('pick_line', { index: i })}
             onEdit={draft ? () => setView(null) : undefined} />
           <ChatPanel view={view} busy={busy} send={send} onRestart={home} />
         </main>

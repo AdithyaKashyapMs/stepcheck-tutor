@@ -4,6 +4,8 @@ import { prettyText } from '../mathText'
 import type { Persona, View } from '../types'
 import { DidiCardView } from './DidiCard'
 
+const HINT_STATES = new Set(['LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
+
 interface Props {
   view: View
   busy: boolean
@@ -26,7 +28,7 @@ export function ChatPanel({ view, busy, send, onRestart }: Props) {
 
       <div className="messages" aria-live="polite">
         {view.messages.map((m, i) => (
-          <div key={i} className={`msg ${m.role} ${m.move.startsWith('rung_') ? 'ladder' : ''}`}>
+          <div key={i} className={`msg ${m.role} ${m.move.startsWith('rung_') ? 'ladder' : ''} ${m.move.startsWith('hint_') || m.move === 'fix_hint' ? 'is-hint' : ''}`}>
             {m.role === 'tutor' && <Avatar persona={view.persona} small />}
             <div className="bubble">
               {m.move.startsWith('rung_') && <span className="bubble-tag">Help ladder</span>}
@@ -108,11 +110,16 @@ function Composer({ view, busy, send, onRestart }: Props) {
       )}
 
       {ui.kind === 'locate' && (
-        <p className="hint">
-          {ui.can_test
-            ? <><b>1.</b> Tap <b>Test</b> on lines to put your answer into them. <b>2.</b> Tap <b>Mistake here</b> on the line where the mistake starts.</>
-            : <>Compare each line with the one above. Tap <b>Mistake here</b> on the first one that doesn't follow.</>}
-        </p>
+        <div className="locate">
+          <p className="ask">Which line has the mistake?</p>
+          <div className="chips">
+            {ui.lines.map((n) => (
+              <button key={n} className="chip line-chip" disabled={busy} onClick={() => send('pick_line', { index: n - 1 })}>
+                Line {n}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {ui.kind === 'conflict' && (
@@ -150,6 +157,9 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </form>
       )}
       <div className="quick">
+        {HINT_STATES.has(view.state) && (
+          <button className="hint-btn" disabled={busy} onClick={() => send('hint')}>💡 Hint</button>
+        )}
         <button className="link" disabled={busy} onClick={() => say(confusedText)}>😕 {confusedText}</button>
         <button className="link" disabled={busy} onClick={() => say('Just tell me the answer!')}>🙏 Just tell me the answer!</button>
       </div>

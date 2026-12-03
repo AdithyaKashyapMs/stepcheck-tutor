@@ -26,7 +26,7 @@ export interface Msg {
 
 export type UI =
   | { kind: 'chips'; chips: { id: string; label: string }[] }
-  | { kind: 'locate'; can_test: boolean }
+  | { kind: 'locate'; lines: number[] }
   | { kind: 'conflict'; lhs: string; rhs: string }
   | { kind: 'math'; label: string; placeholder: string; from_line?: string; from_no?: number; problem?: string }
   | { kind: 'handoff' }

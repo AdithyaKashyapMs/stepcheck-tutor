@@ -2,7 +2,7 @@ import { Tex } from '../math'
 import type { Persona, Struggle, View } from '../types'
 
 const STEPS: [string, string][] = [
-  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Truth Thread'], ['EXPLAIN', 'Your rule'], ['CONFLICT', 'Test the rule'],
+  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['EXPLAIN', 'Your rule'], ['CONFLICT', 'Test the rule'],
   ['FIX', 'Fix'], ['TWIN', 'Twin'], ['DONE', 'Done'],
 ]
 

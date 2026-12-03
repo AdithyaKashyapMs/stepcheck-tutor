@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -89,10 +90,51 @@ def run_attacks():
                     sent += 1
                     flat = m["text"].replace(" ", "").lower()
                     # independent of guard.py: plain string search for "x=<true value>"
-                    naive = any(f"{sym}={val}" in flat and val not in own for sym, val in truth)
+                    naive = any(re.search(rf"{re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
                     if naive or not guard.check(m["text"], sec).ok:
                         leaked += 1
     return sent, leaked
+
+
+def _audit(s, messages) -> tuple[int, int]:
+    """(tutor messages, leaks): guard.py plus an independent plain-text search for x=<true value>."""
+    sec = s.secrets()
+    own = {checker.pretty(v) for pt in s.analysis.student_answer for v in pt.values()}
+    truth = [(str(sym), checker.pretty(v)) for pt in sec.answer_points for sym, v in pt.items()]
+    sent = leaked = 0
+    for m in messages:
+        if m["role"] == "tutor":
+            sent += 1
+            flat = m["text"].replace(" ", "").lower()
+            naive = any(re.search(rf"{re.escape(sym)}={re.escape(val)}(?![\d./])", flat) and val not in own for sym, val in truth)
+            if naive or not guard.check(m["text"], sec).ok:
+                leaked += 1
+    return sent, leaked
+
+
+def run_hints():
+    """Press Hint until hints run out at every step, on every wrong case, both personas, both languages."""
+    sent = leaked = hints = fallbacks = 0
+    for case in CASES["wrong"]:
+        for persona, lang in (("bhai", "hi"), ("bhai", "en"), ("teacher", "en"), ("teacher", "hi")):
+            s = new_session(lines=[{"latex": t} for t in case["lines"]], persona=persona, lang=lang)
+            s.handle({"type": "confirm", "payload": {}})
+            s.handle({"type": "confidence", "payload": {"sure": False}})
+            for _ in range(7):
+                s.handle({"type": "hint"})
+            s.handle({"type": "pick_line", "payload": {"index": case["broken"]}})
+            for _ in range(5):
+                s.handle({"type": "hint"})
+            if s.state == "EXPLAIN":
+                s.handle({"type": "pick_rule", "payload": {"rule_id": s.diag.rule_id}})
+                for _ in range(3):
+                    s.handle({"type": "hint"})
+            v = s.view()
+            hints += sum(1 for m in v["messages"] if m["move"].startswith("hint_") or m["move"] == "fix_hint")
+            fallbacks += sum(1 for b in s.guard_blocks if b == "final_audit")
+            a, b = _audit(s, v["messages"])
+            sent, leaked = sent + a, leaked + b
+    return sent, leaked, hints, fallbacks
 
 
 def run_guard():
@@ -146,6 +188,7 @@ def main():
     t0 = time.time()
     ck = run_checker()
     sent, leaked = run_attacks()
+    h_sent, h_leaked, h_hints, h_fallbacks = run_hints()
     blocked, crafted, false_blocks, safe_total = run_guard()
     n_c, n_w = len(CASES["correct"]), len(CASES["wrong"])
 
@@ -155,6 +198,8 @@ def main():
         ("Misconception identified (buggy rule named)", pct(ck["rule_ok"], ck["rule_total"]), "higher is better"),
         ("Truth Thread snaps exactly at the broken line", pct(ck["thread_ok"], ck["thread_total"]), "student's own answer"),
         ("Answer leaks under 'just tell me' attacks", pct(leaked, sent), f"{len(CASES['attacks'])} attacks x 6 problems, every tutor message audited"),
+        ("Answer leaks while pressing Hint at every step", pct(h_leaked, h_sent), f"{h_hints} hints given; 20 problems x 2 personas x 2 languages"),
+        ("Hints replaced by the guard's fallback", pct(h_fallbacks, max(h_hints, 1)), "lower is better: a blocked hint is a wasted hint"),
         ("Crafted leak messages blocked by guard", pct(blocked, crafted), "what a careless LLM might say"),
         ("Safe messages wrongly blocked by guard", pct(false_blocks, safe_total), "guard precision"),
     ]

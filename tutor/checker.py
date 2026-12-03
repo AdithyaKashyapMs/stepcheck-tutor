@@ -1135,3 +1135,77 @@ def solutions_text(problem: str) -> list[str]:
     """Server-side only (guard + eval). Never sent to the student."""
     K = solve_line(parse_line(problem))
     return [pretty(v) for v in K.values()]
+
+
+# --------------------------------------------------------------------------------------
+# Hints: what kind of slip was it? (used for slow, topic-first hints; never reveals the fix)
+# --------------------------------------------------------------------------------------
+
+def _pretty_term(t: str) -> str:
+    """'+2(x-3)' -> '2(x - 3)' for a hint ('the sign in front of 2(x - 3)')."""
+    body = t.lstrip("+-").strip()
+    return re.sub(r"\s*([+\-=])\s*", r" \1 ", body).replace("( ", "(").strip()
+
+
+def sign_slip(a_text: str, b_text: str) -> Optional[str]:
+    """If flipping ONE sign in line B makes A -> B a valid step, return that term as the student wrote it."""
+    a, b = parse_line(a_text), parse_line(b_text)
+    if not (a.ok and b.ok) or b.kind not in ("eq", "expr"):
+        return None
+    def _diff(line):
+        return sp.expand(line.eqs[0][0] - line.eqs[0][1]) if line.kind == "eq" else sp.expand(line.expr)
+
+    sides = (b.text.lstrip("=").split("=") if b.kind == "eq" else [b.text.lstrip("=")])
+    loose = None
+    for si, side in enumerate(sides):
+        terms = _split_top(side.strip())
+        for ti, term in enumerate(terms):
+            flipped = ("-" + term[1:] if term[0] == "+" else "+" + term[1:]) if term[0] in "+-" else "-" + term
+            new_side = "".join(terms[:ti] + [flipped] + terms[ti + 1:]).lstrip("+")
+            new_sides = list(sides)
+            new_sides[si] = new_side
+            try:
+                cand = parse_line(" = ".join(new_sides))
+                if not (cand.ok and lines_equivalent(a, cand)):
+                    continue
+                if a.kind == cand.kind and sp.expand(_diff(a) - _diff(cand)) == 0:
+                    return _pretty_term(term)          # exactly the line before: best match
+                loose = loose or _pretty_term(term)   # same answers only
+            except Exception:  # noqa: BLE001
+                continue
+    return loose
+
+
+# rule id -> what the slip is "about", in words a Class 10 student knows
+RULE_TOPIC = {
+    "square_of_sum": "squaring a bracket", "square_of_difference": "squaring a bracket",
+    "product_missing_middle": "multiplying two brackets", "partial_distribution": "multiplying into a bracket",
+    "negative_distribution": "+ and − signs when opening a bracket", "sqrt_of_sum": "square roots",
+    "fraction_add": "adding fractions", "exponent_rules": "powers", "partial_cancel": "cancelling in a fraction",
+    "transpose_sign": "+ and − signs when moving a term across =", "coefficient_as_term": "the number in front of x",
+    "partial_division": "dividing", "factor_sign_slip": "+ and − signs in the brackets",
+    "formula_denominator": "the quadratic formula", "divide_by_variable": "dividing by x",
+    "zero_product_nonzero": "splitting brackets into two answers", "sqrt_lost_negative": "square roots",
+    "elimination_sign": "+ and − signs when subtracting two equations",
+}
+
+
+def step_topic(a_text: str, b_text: str, rule_id: str = "unknown") -> tuple[str, Optional[str]]:
+    """(topic in plain words, the term to look at or None) for the step A -> B."""
+    term = sign_slip(a_text, b_text)
+    if rule_id in RULE_TOPIC:
+        return RULE_TOPIC[rule_id], term
+    if term:
+        return "+ and − signs", term
+    a, b = normalize(a_text), normalize(b_text)
+    if b.count("(") > a.count("("):
+        return "taking something common (factorising)", None
+    if b.count("(") < a.count("("):
+        return "multiplying out brackets", None
+    if "sqrt" in a + b:
+        return "square roots", None
+    if "^" in a and a.count("^") != b.count("^"):
+        return "powers and squares", None
+    if "/" in b and "/" not in a:
+        return "dividing", None
+    return "adding and subtracting terms", None

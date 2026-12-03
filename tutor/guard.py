@@ -89,9 +89,11 @@ def find_leaks(message: str, secrets: Secrets) -> list[str]:
     low = message.lower()
 
     # (a) "the answer is 3", "jawab 3 hai"
-    for m in re.finditer(ANSWER_WORDS + r"[^0-9\-]{0,12}(-?\d+(?:\.\d+)?(?:/\d+)?)", low):
+    for m in re.finditer(ANSWER_WORDS + r"([^0-9\-]{0,12})(-?\d+(?:\.\d+)?(?:/\d+)?)", low):
+        if "=" in m.group(m.lastindex - 1):
+            continue  # "your answer is x = 3": an assignment, judged by (b)/(c), which allow the student's own values
         try:
-            v = sp.nsimplify(m.group(1))
+            v = sp.nsimplify(m.group(m.lastindex))
         except (sp.SympifyError, ValueError):
             continue
         if _value_in(v, all_answer_vals):
