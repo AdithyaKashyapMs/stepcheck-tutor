@@ -136,7 +136,7 @@ docs/                  architecture.png/.svg, screenshots
 ## Demo script (5 min)
 
 1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
-2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Test line 2 (fits) and line 1 (doesn't fit), then tap "Broke here" on line 2 on the first try. Pick the rule, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin. Point at **answers shown: 0**.
+2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Test line 2 (fits) and line 1 (doesn't fit), then tap "Mistake here" on line 2 on the first try. Pick the rule, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin. Point at **answers shown: 0**.
 3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Say "samajh nahi aaya" twice, pick wrong lines, and watch the help ladder climb (two lines only → language switch → Raju). Then counterexample 25 vs 13, and fix it.
 4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
 5. **4:40–5:00** Why it matters for Seekho's students.

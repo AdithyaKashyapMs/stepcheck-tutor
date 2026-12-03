@@ -4,11 +4,11 @@ import type { LineStatus, ViewLine } from '../types'
 
 const STATUS: Record<LineStatus, { label: string; cls: string }> = {
   unknown: { label: '', cls: 'unknown' },
-  fits: { label: 'your answer fits', cls: 'fits' },
-  misses: { label: "your answer doesn't fit", cls: 'misses' },
-  ok: { label: 'correct step', cls: 'ok' },
-  broken: { label: 'broke here', cls: 'broken' },
-  after: { label: 'built on the broken line', cls: 'after' },
+  fits: { label: 'Your answer fits', cls: 'fits' },
+  misses: { label: "Your answer doesn't fit", cls: 'misses' },
+  ok: { label: 'Correct step', cls: 'ok' },
+  broken: { label: 'Mistake is here', cls: 'broken' },
+  after: { label: 'Built on the mistake', cls: 'after' },
   fixed: { label: 'fixed by you', cls: 'fixed' },
 }
 
@@ -75,23 +75,27 @@ export function PhotoPanel({ lines, imageId, size, locate, canTest, busy, onTest
                     <span className="arrow">↳</span> <Tex text={l.fixed_text} />
                   </div>
                 )}
-                {l.test && (
-                  <div className="probe">
-                    left = <b>{l.test.lhs}</b>, right = <b>{l.test.rhs}</b>
-                  </div>
-                )}
                 {st.label && <span className={`pill ${st.cls}`}>{st.label}</span>}
               </div>
-              {locate && (
-                <div className="line-actions">
-                  {canTest && (
-                    <button className="ghost small" disabled={busy} onClick={() => onTest(i)}>Test</button>
-                  )}
-                  {i > 0 && (
-                    <button className="danger small" disabled={busy} onClick={() => onPick(i)}>Broke here</button>
-                  )}
-                </div>
-              )}
+              <div className="line-side">
+                {l.test && (
+                  <div className={`probe ${l.test.lhs === l.test.rhs ? 'eq' : 'ne'}`} title="Your answer put into this line: left side vs right side">
+                    <span className="pbox">{l.test.lhs}</span>
+                    <span className="pop">{l.test.lhs === l.test.rhs ? '=' : '≠'}</span>
+                    <span className="pbox">{l.test.rhs}</span>
+                  </div>
+                )}
+                {locate && (
+                  <div className="line-actions">
+                    {canTest && (
+                      <button className="ghost small" disabled={busy} onClick={() => onTest(i)}>Test</button>
+                    )}
+                    {i > 0 && (
+                      <button className="danger small" disabled={busy} onClick={() => onPick(i)}>Mistake here</button>
+                    )}
+                  </div>
+                )}
+              </div>
             </li>
           )
         })}
@@ -105,7 +109,7 @@ function Legend() {
     <div className="legend">
       <span><i className="fits" />fits</span>
       <span><i className="misses" />doesn't fit</span>
-      <span><i className="broken" />broke</span>
+      <span><i className="broken" />mistake</span>
     </div>
   )
 }

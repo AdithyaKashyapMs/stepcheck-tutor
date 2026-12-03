@@ -3,6 +3,7 @@ import { api } from './api'
 import { ChatPanel } from './components/ChatPanel'
 import { ConfirmScreen } from './components/ConfirmScreen'
 import { Header } from './components/Header'
+import { MatchHeader } from './components/MatchHeader'
 import { PhotoPanel } from './components/PhotoPanel'
 import { StartScreen } from './components/StartScreen'
 import type { Draft, InLine, Lang, Meta, Persona, View } from './types'
@@ -87,8 +88,7 @@ export default function App() {
 
   return (
     <div className={`app persona-${persona}`}>
-      <Header meta={meta} persona={view?.persona ?? persona} lang={view?.lang ?? lang} onPersona={changePersona} onLang={changeLang}
-        struggle={view?.struggle} answersShown={view ? view.answers_shown : undefined} onHome={home} />
+      <Header meta={meta} persona={view?.persona ?? persona} lang={view?.lang ?? lang} onPersona={changePersona} onLang={changeLang} onHome={home} />
       {error && <div className="banner error" role="alert">{error}<button className="link" onClick={() => setError('')}>dismiss</button></div>}
 
       {!draft && !view && <StartScreen gemini={!!meta?.gemini} onDraft={setDraft} />}
@@ -99,6 +99,7 @@ export default function App() {
 
       {view && (
         <main className="tutor-layout">
+          <MatchHeader view={view} />
           <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size}
             locate={view.state === 'LOCATE'} canTest={view.ui.kind === 'locate' && view.ui.can_test} busy={busy}
             onTest={(i) => send('test_line', { index: i })} onPick={(i) => send('pick_line', { index: i })} />
@@ -107,8 +108,8 @@ export default function App() {
       )}
 
       <footer className="foot">
-        SymPy judges every step · Gemini only reads and words · every message passes the leak guard
-        {meta && !meta.gemini && <span className="muted"> · running on built-in templates (no Gemini key)</span>}
+        <span>SymPy judges every step</span><span>Gemini only reads and words</span><span>Every message passes the leak guard</span>
+        {meta && !meta.gemini && <span>Built-in templates (no Gemini key)</span>}
       </footer>
     </div>
   )

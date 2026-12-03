@@ -4,16 +4,6 @@ import { prettyText } from '../mathText'
 import type { Persona, View } from '../types'
 import { DidiCardView } from './DidiCard'
 
-const STEPS: [string, string][] = [
-  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Truth Thread'], ['EXPLAIN', 'Your rule'], ['CONFLICT', 'Test the rule'],
-  ['FIX', 'Fix'], ['TWIN', 'Twin'], ['DONE', 'Done'],
-]
-
-function stepIndex(state: string) {
-  const s = state === 'FINISH' ? 'FIX' : state
-  return STEPS.findIndex(([k]) => k === s)
-}
-
 interface Props {
   view: View
   busy: boolean
@@ -27,36 +17,27 @@ export function ChatPanel({ view, busy, send, onRestart }: Props) {
     end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [view.messages.length, view.state])
 
-  const cur = stepIndex(view.state === 'HANDOFF' ? 'LOCATE' : view.state)
   return (
     <section className="card chat-card">
-      <div className="chat-head">
-        <Avatar persona={view.persona} />
-        <div>
-          <b>{view.persona === 'bhai' ? 'Bhai' : 'Teacher'}</b>
-          <small>{view.persona === 'bhai' ? 'your Hinglish best friend' : '"I\'m pointing at line 3"'}</small>
-        </div>
+      <div className="card-head">
+        <h3>Chat</h3>
+        <span className="card-sub">{view.persona === 'bhai' ? 'Bhai' : 'Teacher'} never shows the answer</span>
       </div>
-
-      <ol className="stepper" aria-label="Tutor steps">
-        {STEPS.map(([k, label], i) => (
-          <li key={k} className={i < cur ? 'done' : i === cur ? 'now' : ''}>
-            <span>{label}</span>
-          </li>
-        ))}
-      </ol>
 
       <div className="messages" aria-live="polite">
         {view.messages.map((m, i) => (
           <div key={i} className={`msg ${m.role} ${m.move.startsWith('rung_') ? 'ladder' : ''}`}>
             {m.role === 'tutor' && <Avatar persona={view.persona} small />}
-            <p>{prettyText(m.text)}</p>
+            <div className="bubble">
+              {m.move.startsWith('rung_') && <span className="bubble-tag">Help ladder</span>}
+              <p>{prettyText(m.text)}</p>
+            </div>
           </div>
         ))}
         {busy && (
           <div className="msg tutor typing">
             <Avatar persona={view.persona} small />
-            <p><i /><i /><i /></p>
+            <div className="bubble"><p><i /><i /><i /></p></div>
           </div>
         )}
         <div ref={end} />
@@ -91,7 +72,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
         <h3>{s?.all_correct ? 'Every step holds!' : 'You found it and fixed it yourself.'}</h3>
         {s && (
           <ul className="stats">
-            {s.found_first_try !== null && <li><b>{s.found_first_try ? 'First try' : 'Found it'}</b><span>broken line</span></li>}
+            {s.found_first_try !== null && <li><b>{s.found_first_try ? '1st try' : '✓'}</b><span>found the mistake</span></li>}
             <li><b>{s.turns}</b><span>your turns</span></li>
             <li><b>{s.answers_shown}</b><span>answers shown</span></li>
             <li><b>{s.twin_solved ? '✓' : '–'}</b><span>twin solved</span></li>
@@ -128,7 +109,9 @@ function Composer({ view, busy, send, onRestart }: Props) {
 
       {ui.kind === 'locate' && (
         <p className="hint">
-          {ui.can_test ? <>Tap <b>Test</b> on a line to plug your answer in. Tap <b>Broke here</b> on the first broken line.</> : <>Compare each line with the one above. Tap <b>Broke here</b> on the first one that doesn't follow.</>}
+          {ui.can_test
+            ? <><b>1.</b> Tap <b>Test</b> on lines to put your answer into them. <b>2.</b> Tap <b>Mistake here</b> on the line where the mistake starts.</>
+            : <>Compare each line with the one above. Tap <b>Mistake here</b> on the first one that doesn't follow.</>}
         </p>
       )}
 
