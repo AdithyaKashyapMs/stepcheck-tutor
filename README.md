@@ -13,7 +13,7 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 ## Approach
 
 <!-- TODO: add the source for the 42–66% figure before submitting -->
-**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The student confirms every transcribed line before anything is checked.
+**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. When a line can't be read as maths, a check screen asks the student to fix just that line. Words-only lines like "Q2. Solve by factorisation:" or "Sol:" are skipped, not flagged.
 
 **The Truth Thread.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Instead the student's *own* answer is substituted into each line. Lines where it fits turn green, and the student taps the line where the thread snaps.
 
@@ -29,7 +29,7 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 
 | Seekho requirement | Where it is met |
 |---|---|
-| Reads handwritten attempt | `tutor/vision.py` returns each line exactly as written (prompt forbids correcting); `ConfirmScreen` lets the student fix only misreads |
+| Reads handwritten attempt | `tutor/vision.py` returns each line exactly as written (prompt forbids correcting); `ConfirmScreen` opens only when a line can't be read (plain-language reason) or via **Edit lines**; words-only lines are skipped |
 | Finds the wrong step | `tutor/checker.py`: SymPy compares line *k* with *k+1*; the student finds it with the Truth Thread (`probe_with_answer`) |
 | Guides, never gives the answer | `tutor/tutor.py` fixed state machine; `tutor/guard.py` blocks leaks + blame on every message |
 | Student 1 gets it quickly | finds the red line on the first try, fixes it, solves a twin problem |
@@ -100,6 +100,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 | Detect buggy rules on the student's text | Rewrite SymPy trees | SymPy auto-distributes `-(x+3)` and reorders terms; counterexamples must use the student's own order (`(2+3)^2 = 25` vs `2^2 + 3^2 = 13`) |
 | Counterexample probes avoid the true answer's values | Any small number | A probe of x = 3 for a problem whose answer is 3 would be a hint |
 | Twin answers solved by SymPy at runtime | Store answers in JSON | Nothing to leak or mistype in the data files |
+| Check screen only when a line can't be read | Always make the student confirm every line | Real photos include "Q2.", "Sol:", "Ans: ..."; forcing a confirm on clean pages added a step with nothing to do. Misreads stay fixable with **Edit lines** |
 | Help ladder ends in a Didi card | Reveal the answer after N tries | A human mentor gets the context (lines, suspected rule, signals) instead |
 
 ## Limitations

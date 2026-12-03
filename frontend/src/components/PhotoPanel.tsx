@@ -50,14 +50,16 @@ interface Props {
   busy: boolean
   onTest: (i: number) => void
   onPick: (i: number) => void
+  onEdit?: () => void
 }
 
-export function PhotoPanel({ lines, imageId, size, locate, canTest, busy, onTest, onPick }: Props) {
+export function PhotoPanel({ lines, imageId, size, locate, canTest, busy, onTest, onPick, onEdit }: Props) {
   return (
     <section className="card page-card">
       <div className="card-head">
         <h3>Your page</h3>
         <Legend />
+        {onEdit && <button className="link" onClick={onEdit} title="Fix a line that was read wrongly">Edit lines</button>}
       </div>
       {imageId && <PhotoOverlay imageId={imageId} size={size} lines={lines.map((l) => ({ box_2d: l.box_2d, status: l.status }))} onPick={locate && canTest ? onTest : undefined} />}
       <ol className="line-list">

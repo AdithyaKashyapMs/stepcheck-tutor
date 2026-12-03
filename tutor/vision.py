@@ -16,6 +16,8 @@ PROMPT = """You are reading a Class 10 student's handwritten maths working.
 Transcribe EXACTLY what is written, including mistakes. Never correct anything, never solve,
 never add or remove steps, never fix signs or exponents. Mark unreadable symbols with ?.
 One entry per written line, top to bottom. Ignore crossed-out text and doodles.
+Write maths as plain LaTeX with no \\text{} (e.g. "x = 3, x = -2", "x = 2 or x = 3").
+Lines that are only words or labels (e.g. "Q2. Solve by factorisation:", "Sol:") are copied as plain words.
 Return JSON only, in this exact shape:
 {"lines": [{"latex": "<the line in LaTeX, as written>", "box_2d": [ymin, xmin, ymax, xmax], "confidence": 0.0-1.0}]}
 box_2d is the tight box around that line on a 0-1000 grid of the image."""

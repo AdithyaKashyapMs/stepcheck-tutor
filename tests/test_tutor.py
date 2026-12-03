@@ -128,3 +128,15 @@ def test_idle_adds_one():
     s = start(S1)
     ev(s, "idle")
     assert s.struggle.score == 1
+
+
+def test_words_only_lines_dropped_on_confirm():
+    from tutor.tutor import new_session as _new
+    L = [r"Q2. \text{ Solve by factorisation:}", "x^2 - 5x + 6 = 0", r"\text{Sol:}", "x^2 - 3x - 2x + 6 = 0",
+         "x(x - 3) + 2(x - 3) = 0", "(x - 3)(x + 2) = 0", "x = 3, x = -2"]
+    s = _new(lines=[{"latex": t, "box_2d": [i * 100, 0, i * 100 + 50, 500]} for i, t in enumerate(L)],
+             persona="teacher", lang="en", image_id=None, image_size=None, source="photo")
+    v = s.handle({"type": "confirm", "payload": {"lines": L, "mode": "auto"}})
+    assert v["state"] == "CONFIDENCE" and not v["parse_errors"]
+    assert [l["text"] for l in v["lines"]][0] == "x^2 - 5x + 6 = 0"
+    assert v["lines"][0]["box_2d"] == [100, 0, 150, 500]   # photo boxes follow their lines

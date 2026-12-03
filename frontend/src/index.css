@@ -389,3 +389,8 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
   .card, .composer, .didi { box-shadow: none; border: 0; background: #fff; color: #111; }
   .chat-card { height: auto; position: static; }
 }
+
+/* words-only lines on the check screen */
+.edit-row.note { opacity: .6; }
+.note-text { color: var(--text-2); font-size: .95rem; }
+.loading { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 48px; color: var(--text-2); font-weight: 600; }

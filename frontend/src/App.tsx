@@ -18,6 +18,7 @@ export default function App() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [view, setView] = useState<View | null>(null)
   const [busy, setBusy] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
   const [confirmErrors, setConfirmErrors] = useState<Record<string, string>>({})
 
@@ -51,12 +52,12 @@ export default function App() {
     return () => clearTimeout(t)
   }, [view])
 
-  async function confirm(lines: InLine[], mode: string) {
-    if (!draft) return
+  async function confirm(lines: InLine[], mode: string, d: Draft | null = draft) {
+    if (!d) return
     setBusy(true)
     setError('')
     try {
-      const s = await api.createSession({ lines, persona, lang, image_id: draft.image_id, source: draft.source })
+      const s = await api.createSession({ lines, persona, lang, image_id: d.image_id, source: d.source })
       const v = await api.event(s.id, 'confirm', { lines: lines.map((l) => l.latex), mode })
       if (v.state === 'CONFIRM') setConfirmErrors(v.parse_errors)
       else {
@@ -67,6 +68,24 @@ export default function App() {
       setError((e as Error).message)
     } finally {
       setBusy(false)
+    }
+  }
+
+  // Photo or sample: if every line reads cleanly, skip the check screen and start tutoring.
+  // The check screen only appears when a line needs fixing (or the student is typing).
+  async function openDraft(d: Draft) {
+    setConfirmErrors({})
+    setDraft(d)
+    const filled = d.lines.filter((l) => l.latex.trim())
+    if (d.source === 'typed' || filled.length < 2) return
+    setStarting(true)
+    try {
+      const r = await api.parse(filled.map((l) => l.latex))
+      if (r.lines.every((c) => c.ok || c.kind === 'text')) await confirm(filled, 'auto', d)
+    } catch {
+      /* stay on the check screen */
+    } finally {
+      setStarting(false)
     }
   }
 
@@ -91,9 +110,13 @@ export default function App() {
       <Header meta={meta} persona={view?.persona ?? persona} lang={view?.lang ?? lang} onPersona={changePersona} onLang={changeLang} onHome={home} />
       {error && <div className="banner error" role="alert">{error}<button className="link" onClick={() => setError('')}>dismiss</button></div>}
 
-      {!draft && !view && <StartScreen gemini={!!meta?.gemini} onDraft={setDraft} />}
+      {!draft && !view && <StartScreen gemini={!!meta?.gemini} onDraft={openDraft} />}
 
-      {draft && !view && (
+      {draft && !view && starting && (
+        <main className="start"><div className="card loading"><span className="spinner" />Checking your lines…</div></main>
+      )}
+
+      {draft && !view && !starting && (
         <ConfirmScreen draft={draft} busy={busy} serverErrors={confirmErrors} onBack={() => setDraft(null)} onConfirm={confirm} />
       )}
 
@@ -102,7 +125,8 @@ export default function App() {
           <MatchHeader view={view} />
           <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size}
             locate={view.state === 'LOCATE'} canTest={view.ui.kind === 'locate' && view.ui.can_test} busy={busy}
-            onTest={(i) => send('test_line', { index: i })} onPick={(i) => send('pick_line', { index: i })} />
+            onTest={(i) => send('test_line', { index: i })} onPick={(i) => send('pick_line', { index: i })}
+            onEdit={draft ? () => setView(null) : undefined} />
           <ChatPanel view={view} busy={busy} send={send} onRestart={home} />
         </main>
       )}

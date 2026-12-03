@@ -119,7 +119,7 @@ def _parse_side(text: str, evaluate: bool = True):
 @dataclass
 class Line:
     raw: str
-    kind: str                     # expr | eq | system | roots | empty | unparsed
+    kind: str                     # expr | eq | system | roots | empty | unparsed | text (words only, not checked)
     text: str = ""                # normalised text
     expr: Optional[sp.Expr] = None
     eqs: list = field(default_factory=list)   # [(lhs, rhs)] evaluated
@@ -140,7 +140,7 @@ class Line:
 
     @property
     def ok(self) -> bool:
-        return self.kind not in ("unparsed", "empty")
+        return self.kind not in ("unparsed", "empty", "text")
 
     def sympy(self):
         """The line as a sympy object: Eq for one equation, Expr for an expression."""
@@ -161,15 +161,36 @@ def _expand_pm(s: str) -> list[str]:
     return [s.replace("±", "+"), s.replace("±", "-")]
 
 
+# "Q2.", "Sol:", "Ans:", "Step 3:" in front of a line: labels, not maths.
+_LABEL = re.compile(
+    r"^\s*(?:Q(?:ue(?:stion)?)?\.?\s*\d*\s*[.):]?|Ans(?:wer)?|Sol(?:ution|n)?|Given|Step\s*\d+|Hence|Therefore|So)"
+    r"\s*[.:)\-]\s*", re.I)
+# Words that are maths, not prose.
+_MATH_WORDS = {"sqrt", "sin", "cos", "tan", "cot", "sec", "log", "exp", "and", "athava"}
+
+
+def _is_words(s: str) -> bool:
+    """True when the line is prose ('Solve by factorisation', 'roots are 3 and -2'), not maths.
+    A 3+ letter run with a vowel-like letter is a word; 'xyz' or '2abc' stays maths."""
+    for tok in re.findall(r"[A-Za-z]{3,}", s):
+        if tok.lower() not in _MATH_WORDS and re.search(r"[eioulhdfgkjvw]", tok, re.I):
+            return True
+    return False
+
+
 def parse_line(raw: str) -> Line:
     """Text (LaTeX or plain) -> Line. Mistakes are kept exactly; only notation is normalised."""
     if raw is None or not raw.strip():
         return Line(raw=raw or "", kind="empty")
     s = normalize(raw)
+    stripped = _LABEL.sub("", s, count=1).strip()
+    if not stripped or _is_words(stripped):
+        return Line(raw=raw, kind="text", text=s)
+    s = stripped
     if re.search(r"[<>≤≥]|\\(le|ge|lt|gt|ne)", s):
         return Line(raw=raw, kind="unparsed", text=s, error="inequalities are not supported yet")
     if "?" in s:
-        return Line(raw=raw, kind="unparsed", text=s, error="has an unreadable symbol (?)")
+        return Line(raw=raw, kind="unparsed", text=s, error="has a symbol that couldn't be read (?): type what you wrote")
     try:
         continuation = s.startswith("=")
         if continuation:
@@ -217,7 +238,13 @@ def parse_line(raw: str) -> Line:
             kind = "roots" if has_or else "system"
         return Line(raw=raw, kind=kind, text=s, eqs=eqs)
     except Exception as exc:  # noqa: BLE001 — any parse failure is reported to the confirm screen
-        return Line(raw=raw, kind="unparsed", text=s, error=f"could not read this line ({type(exc).__name__})")
+        if s.count("(") != s.count(")"):
+            msg = "a bracket is missing: check it against your page"
+        elif re.search(r"[-+*/^=]\s*$", s):
+            msg = "the line ends early: is something missing at the end?"
+        else:
+            msg = "this doesn't look like complete maths: check it against your page"
+        return Line(raw=raw, kind="unparsed", text=s, error=msg)
 
 
 def _assignment(lhs, rhs):
@@ -556,7 +583,7 @@ class Analysis:
 
 def analyse(raw_lines: list[str], mode: str = "auto") -> Analysis:
     lines = [parse_line(t) for t in raw_lines]
-    lines = [l for l in lines if l.kind != "empty"]
+    lines = [l for l in lines if l.kind not in ("empty", "text")]
     unparsed = [i for i, l in enumerate(lines) if l.kind == "unparsed"]
     m = detect_mode(lines) if mode == "auto" else mode
     if unparsed or not lines:
@@ -623,7 +650,7 @@ def student_answer(lines: list[Line]) -> list[dict]:
 def probe_with_answer(raw_lines: list[str], answer: Optional[list[dict]] = None) -> list[Optional[bool]]:
     """The Truth Thread: does the student's own answer make each line true?"""
     lines = [parse_line(t) for t in raw_lines]
-    lines = [l for l in lines if l.kind != "empty"]
+    lines = [l for l in lines if l.kind not in ("empty", "text")]
     if answer is None:
         answer = student_answer(lines)
     return [thread_status(l, answer).holds for l in lines]

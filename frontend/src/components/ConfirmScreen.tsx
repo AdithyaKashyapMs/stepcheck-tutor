@@ -31,8 +31,11 @@ export function ConfirmScreen({ draft, busy, serverErrors, onBack, onConfirm }: 
   }, [texts])
 
   const filled = lines.filter((l) => l.latex.trim())
-  const bad = checks.some((c, i) => lines[i]?.latex.trim() && !c.ok)
-  const canGo = filled.length >= 2 && !bad && !busy
+  const isNote = (i: number) => checks[i]?.kind === 'text'
+  const bad = checks.some((c, i) => lines[i]?.latex.trim() && !c.ok && c.kind !== 'text')
+  const mathCount = lines.filter((l, i) => l.latex.trim() && !isNote(i)).length
+  const canGo = mathCount >= 2 && !bad && !busy
+  const nBad = lines.filter((l, i) => serverErrors[String(i)] || (l.latex.trim() && checks[i] && !checks[i].ok && !isNote(i))).length
 
   const set = (i: number, latex: string) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, latex } : l)))
 
@@ -41,10 +44,12 @@ export function ConfirmScreen({ draft, busy, serverErrors, onBack, onConfirm }: 
       <div className="confirm-head">
         <button className="ghost" onClick={onBack}>← Back</button>
         <div>
-          <p className="eyebrow">Step 1 · Confirm</p>
-          <h2>Is this exactly what you wrote?</h2>
+          <p className="eyebrow">{draft.source === 'typed' ? 'Type your working' : 'Check the reading'}</p>
+          <h2>{draft.source === 'typed' ? 'Write one step per line' : nBad ? `${nBad} line${nBad > 1 ? 's' : ''} need${nBad > 1 ? '' : 's'} a quick fix` : 'Is this what you wrote?'}</h2>
           <p className="muted">
-            Keep your mistakes in: we check <em>your</em> working, not a cleaned-up version. Fix only what was misread.
+            {draft.source === 'typed'
+              ? 'The question first, then each step, then your answer.'
+              : <>Fix only what was misread. Keep your mistakes in: we check <em>your</em> working.</>}
           </p>
         </div>
       </div>
@@ -64,10 +69,11 @@ export function ConfirmScreen({ draft, busy, serverErrors, onBack, onConfirm }: 
           <ol>
             {lines.map((l, i) => {
               const c = checks[i]
-              const err = serverErrors[String(i)] || (l.latex.trim() && c && !c.ok ? c.error : '')
+              const note = l.latex.trim() && c?.kind === 'text'
+              const err = serverErrors[String(i)] || (l.latex.trim() && c && !c.ok && !note ? c.error : '')
               const lowConf = typeof l.confidence === 'number' && l.confidence < 0.7
               return (
-                <li key={i} className={`edit-row ${focus === i ? 'focus' : ''} ${err ? 'has-error' : ''}`}>
+                <li key={i} className={`edit-row ${focus === i ? 'focus' : ''} ${err ? 'has-error' : ''} ${note ? 'note' : ''}`}>
                   <span className="line-no">{i === 0 ? 'Q' : i + 1}</span>
                   <div className="edit-main">
                     <input
@@ -79,8 +85,9 @@ export function ConfirmScreen({ draft, busy, serverErrors, onBack, onConfirm }: 
                       aria-label={`Line ${i + 1}`}
                     />
                     <div className="edit-preview">
-                      {l.latex.trim() ? <Tex text={l.latex} /> : <span className="muted">preview</span>}
+                      {l.latex.trim() ? (note ? <span className="note-text">{l.latex.replace(/\\text\{([^}]*)\}/g, '$1')}</span> : <Tex text={l.latex} />) : <span className="muted">preview</span>}
                       {lowConf && <span className="pill warn">check this line</span>}
+                      {note && <span className="pill after">words only · skipped</span>}
                       {err && <span className="pill bad">{err}</span>}
                     </div>
                   </div>
@@ -109,7 +116,7 @@ export function ConfirmScreen({ draft, busy, serverErrors, onBack, onConfirm }: 
           </div>
 
           <button className="primary big" disabled={!canGo} onClick={() => onConfirm(filled, mode)}>
-            {busy ? 'Checking…' : 'Yes, these are my lines →'}
+            {busy ? 'Checking…' : bad ? 'Fix the red lines first' : 'Start →'}
           </button>
         </div>
       </div>

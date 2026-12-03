@@ -129,3 +129,26 @@ def test_verify_fix(prev, new, ok):
 ])
 def test_check_answer(problem, answer, ok):
     assert check_answer(problem, answer) is ok
+
+
+# ---- words-only lines from real photos ("Q2. Solve ...", "Sol:", "Ans: ...") are notes, not errors
+
+
+
+@pytest.mark.parametrize("t", [r"Q2. \text{ Solve by factorisation:}", r"\text{Sol:}", "Solution:",
+                                r"\text{Ans: roots are } 3 \text{ and } -2", "pata nahi"])
+def test_words_only_line_is_text(t):
+    assert parse_line(t).kind == "text"
+
+
+@pytest.mark.parametrize("t,kind", [("Ans: x = 3", "eq"), ("Q1. 2x + 3 = 11", "eq"), ("Step 2: 2x = 8", "eq"),
+                                     ("xyz + 2 = 5", "eq"), ("sqrt(x) = 3", "eq"), (r"x = 3 \text{ , } x = -2", "roots")])
+def test_labels_stripped_maths_kept(t, kind):
+    assert parse_line(t).kind == kind
+
+
+def test_photo_with_notes_finds_real_mistake():
+    lines = [r"Q2. \text{ Solve by factorisation:}", "x^2 - 5x + 6 = 0", r"\text{Sol:}", "x^2 - 3x - 2x + 6 = 0",
+             "x(x - 3) + 2(x - 3) = 0", "(x - 3)(x + 2) = 0", "x = 3, x = -2", r"\text{Ans: roots are } 3 \text{ and } -2"]
+    an = analyse(lines)
+    assert not an.unparsed and an.broken_k == 2   # 3rd maths line: +2(x - 3) should be -2(x - 3)

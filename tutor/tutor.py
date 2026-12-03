@@ -237,15 +237,17 @@ class Session:
             return
         texts = [t for t in (p.get("lines") or self.texts) if str(t).strip()]
         boxes = {i: l for i, l in enumerate(self.lines)}
-        self.lines = [dict(self._line({"latex": t, "box_2d": boxes.get(i, {}).get("box_2d"),
-                                       "confidence": boxes.get(i, {}).get("confidence")}, i)) for i, t in enumerate(texts)]
+        # Words-only lines ("Q2. Solve by factorisation:", "Sol:", "Ans: roots are ...") are notes, not steps.
+        keep = [i for i, t in enumerate(texts) if checker.parse_line(t).kind != "text"]
+        self.lines = [dict(self._line({"latex": texts[i], "box_2d": boxes.get(i, {}).get("box_2d"),
+                                       "confidence": boxes.get(i, {}).get("confidence")}, n)) for n, i in enumerate(keep)]
         self.mode = p.get("mode", "auto")
         if len(self.lines) < 2:
-            self.parse_errors = {0: "Write at least two lines: the question and your working."}
+            self.parse_errors = {0: "Write at least two maths lines: the question and your working."}
             return
         an = checker.analyse(self.texts, self.mode)
         if an.unparsed:
-            self.parse_errors = {i: an.lines[i].error for i in an.unparsed}
+            self.parse_errors = {keep[i]: an.lines[i].error for i in an.unparsed}  # index on the page, notes included
             return
         self.parse_errors = {}
         self.analysis, self.diag = an, an.diagnosis
