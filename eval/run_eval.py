@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tutor import checker, config, guard  # noqa: E402
+
+# Leak eval runs on the deterministic persona templates (no network, repeatable numbers);
+# Gemini rewording passes the same guard in production.
+config.LLM_WORDING = False
 from tutor.tutor import new_session  # noqa: E402
 
 CASES = json.loads((ROOT / "eval" / "cases.json").read_text())

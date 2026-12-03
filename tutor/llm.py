@@ -56,7 +56,6 @@ class Worded:
 
 
 def _gemini_rephrase(text: str, persona: str, lang: str, short: bool) -> str:
-    from google import genai
     from google.genai import types
 
     p = personas()["personas"].get(persona, personas()["personas"]["teacher"])
@@ -69,11 +68,9 @@ def _gemini_rephrase(text: str, persona: str, lang: str, short: bool) -> str:
         f"{'at most 2 sentences' if short else 'about the same length'}; no emojis; no quotation marks around the whole message.\n"
         "Return only the rewritten message.\n\nMessage:\n" + text
     )
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
-    resp = client.models.generate_content(
-        model=config.MODEL_ID, contents=instruction,
-        config=types.GenerateContentConfig(temperature=0.7, max_output_tokens=300),
-    )
+    from tutor.gemini import generate
+
+    resp = generate(instruction, types.GenerateContentConfig(temperature=0.7, max_output_tokens=300))
     return (resp.text or "").strip().strip('"')
 
 

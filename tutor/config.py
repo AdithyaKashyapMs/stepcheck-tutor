@@ -12,7 +12,10 @@ if GEMINI_API_KEY in ("", "your_key_here", "paste_real_key_here"):
     GEMINI_API_KEY = ""
 
 # Confirm the exact model ID in AI Studio: Gemini model names changed several times in 2026.
-MODEL_ID = os.getenv("MODEL_ID", "gemini-flash-latest")
+MODEL_ID = os.getenv("MODEL_ID", "gemini-3.5-flash-lite")
+# Tried in order if MODEL_ID is busy (503), retired (404) or out of quota (429).
+FALLBACK_MODELS = [m.strip() for m in os.getenv(
+    "FALLBACK_MODELS", "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite").split(",") if m.strip()]
 
 # Wording: 1 = let Gemini rephrase the persona templates (guarded); 0 = templates only.
 LLM_WORDING = os.getenv("LLM_WORDING", "1") == "1" and bool(GEMINI_API_KEY)

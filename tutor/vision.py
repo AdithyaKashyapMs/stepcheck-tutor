@@ -73,13 +73,12 @@ def transcribe(jpeg_bytes: bytes) -> list[dict]:
     """Call Gemini. Raises VisionUnavailable when no key is configured."""
     if not config.gemini_available():
         raise VisionUnavailable("No GEMINI_API_KEY set: use a sample or type your lines.")
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=config.GEMINI_API_KEY)
-    resp = client.models.generate_content(
-        model=config.MODEL_ID,
-        contents=[types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"), PROMPT],
-        config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json"),
+    from tutor.gemini import generate
+
+    resp = generate(
+        [types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg"), PROMPT],
+        types.GenerateContentConfig(temperature=0, response_mime_type="application/json"),
     )
     return parse_response(resp.text or "{}")

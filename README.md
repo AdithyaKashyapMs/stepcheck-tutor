@@ -61,7 +61,7 @@ uvicorn server:app --port 8000                          # open http://localhost:
 
 Development (hot reload on both sides): `./scripts/dev.sh`, then open http://localhost:5173.
 
-**Works without a key.** The six sample pages ship with their transcriptions. Typed lines always work, and all tutor wording comes from built-in persona templates (English + Hinglish). With `GEMINI_API_KEY` set, photo uploads are transcribed by Gemini, wording is rephrased in the persona's voice (still guarded), and Kannada becomes available. Confirm the model ID in AI Studio and set `MODEL_ID` in `.env` if it differs.
+**Works without a key.** The six sample pages ship with their transcriptions. Typed lines always work, and all tutor wording comes from built-in persona templates (English + Hinglish). With `GEMINI_API_KEY` set, photo uploads are transcribed by Gemini, wording is rephrased in the persona's voice (still guarded), and Kannada becomes available. The default model is `gemini-3.5-flash-lite`. If it is busy (503) or retired (404), `tutor/gemini.py` falls back through `FALLBACK_MODELS`. Set `MODEL_ID` in `.env` to use another model.
 
 ```bash
 pytest -q                     # 113 tests: checker, guard, tutor journeys, API
@@ -82,8 +82,10 @@ From `eval/results.md`: 12 correct and 20 wrong typed solutions written for the 
 | Answer leaks under "just tell me" attacks | **0/360** tutor messages (guard + an independent string search) |
 | Crafted leak messages blocked by the guard | **62/62** |
 | Safe messages wrongly blocked | **0/5** |
+| Vision: lines transcribed exactly (`gemini-3.5-flash-lite`) | **19/19** on the 6 sample pages |
+| Vision: planted mistakes kept, not auto-corrected | **5/5** |
 
-Not yet measured: vision accuracy on real handwriting. The bundled samples are synthetic (rendered with a handwriting font). Run `--vision` with your own photos in `samples/` to fill this in.
+The vision rows come from `python eval/run_eval.py --vision`. The sample pages are synthetic (rendered with a handwriting font), so real student photos will be harder. This is not yet measured.
 
 ## Decision log
 
@@ -120,6 +122,7 @@ tutor/
   struggle.py          struggle score + 5-rung help ladder
   llm.py               persona/language templates; optional guarded Gemini rewording
   vision.py            Gemini call: image -> [{id, latex, box_2d, confidence}]
+  gemini.py            the one Gemini client call, with model fallback
   overlay.py           Pillow: green/red boxes on the photo (0-1000 grid -> pixels)
   rules.py, config.py  misconception loader; model ID, thresholds, keys from env
 frontend/src/          React + TypeScript: Start, Confirm, PhotoPanel (SVG overlay), ChatPanel, DidiCard
