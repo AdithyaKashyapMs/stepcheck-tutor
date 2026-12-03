@@ -30,6 +30,7 @@ STATES = [CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO
 GUESS_SECONDS = 20   # two wrong tries closer than this = guessing, not thinking
 HINT_GAP = 12        # hints asked faster than this, with no try in between = skimming
 REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
+REFLECT_AFTER = 3  # same bar for "why?" and "what will you check next time?": an easy slip gets no extra turns
 MATH_STATES = (FIX, FINISH, TWIN)
 
 
@@ -427,8 +428,11 @@ class Session:
             self.found_first_try = self.wrong_tries == 0
             self._say("explain_right", topic=topic, step=self.texts[k])
             self.why_next = "conflict" if rid != "unknown" else "fix"
-            self.state = WHY
-            self._say("why_ask")
+            if self._effort() >= REFLECT_AFTER:   # it was hard: one line on why makes it stick
+                self.state = WHY
+                self._say("why_ask")
+            else:
+                self._after_why()
             return
         if what_wrong:
             self.wrong_tries += 1
@@ -570,8 +574,12 @@ class Session:
                 self.twin_solved = True
                 self._say("twin_right")
                 self._say(self._praise_move())
-                self.state = REFLECT
-                self._say("reflect_ask")
+                if self._effort() >= REFLECT_AFTER or self.redo_done:
+                    self.state = REFLECT
+                    self._say("reflect_ask")
+                else:
+                    self.state = DONE
+                    self._say("done")
                 return
             self._say("twin_wrong")
             if self._note_wrong():

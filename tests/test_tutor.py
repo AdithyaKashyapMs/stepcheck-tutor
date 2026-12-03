@@ -54,10 +54,8 @@ def test_student1_quick_path():
     v = ev(s, "submit", text="x = 2 or x = 3")
     assert v["state"] == "TWIN"
     v = ev(s, "submit", text="x = 3 or x = 4")
-    assert v["state"] == "REFLECT" and v["messages"][-2]["move"].startswith("praise_")
-    v = ev(s, "say", text="check signs when I factorise")
-    assert v["state"] == "DONE" and v["summary"]["twin_solved"]
-    assert v["summary"]["takeaway"] == "check signs when I factorise"
+    assert v["state"] == "DONE" and v["summary"]["twin_solved"]       # easy slip: no extra questions
+    assert [m["move"] for m in v["messages"][-3:]] == ["twin_right", "praise_nohint", "done"]
     assert v["struggle"]["rung"] == 0
     no_leaks(s, v)
 
@@ -183,22 +181,19 @@ def _say(s, text):
 def test_explain_right_reason():
     s = _photo_session()
     v = _say(s, "the minus sign in front of 2 is wrong")
-    assert v["messages"][-2]["move"] == "explain_right" and s.state == "WHY"
-    assert v["ui"] == {"kind": "why"}
-    _say(s, "because minus times minus is plus")
-    assert s.state == "FIX"
+    assert v["messages"][-2]["move"] == "explain_right" and s.state == "FIX"   # easy find: straight to the fix
 
 
 def test_explain_in_hinglish():
     s = _photo_session(persona="bhai", lang="hi")
     _say(s, "teesri line mein sign galat hai")
-    assert s.state == "WHY"
+    assert s.state == "FIX"
 
 
 def test_explain_no_line_needed():
     s = _photo_session()
     _say(s, "the sign is wrong")
-    assert s.state == "WHY" and s.lines[2]["status"] == "broken"   # circled red on the photo
+    assert s.state == "FIX" and s.lines[2]["status"] == "broken"   # circled red on the photo
 
 
 def test_explain_wrong_reason():
@@ -222,7 +217,7 @@ def test_explain_with_a_correct_fix_skips_ahead():
 def test_explain_piece_is_not_a_fix():
     s = _photo_session()
     _say(s, "2(x - 3) should be negative")
-    assert s.state == "WHY"          # right spot and reason, but they still write the line themselves
+    assert s.state == "FIX"          # right spot and reason, but they still write the line themselves
 
 
 def test_explain_unclear():
@@ -435,8 +430,22 @@ def test_hint_masher_is_asked_to_try_first():
     assert v["messages"][-1]["move"] == "hint_answer_misfit"
 
 
+def _struggled(s):
+    for _ in range(3):
+        s.handle({"type": "hint"})
+    return s
+
+
+def test_why_asked_only_after_a_struggle():
+    s = _struggled(_photo_session())
+    v = _say(s, "the sign is wrong")
+    assert s.state == "WHY" and v["ui"] == {"kind": "why"}
+    _say(s, "because minus times minus is plus")
+    assert s.state == "FIX"
+
+
 def test_why_too_short_asks_once_more_then_moves_on():
-    s = _photo_session()
+    s = _struggled(_photo_session())
     _say(s, "the sign is wrong")
     v = _say(s, "just wrong")
     assert v["messages"][-1]["move"] == "why_more" and s.state == "WHY"
@@ -445,20 +454,38 @@ def test_why_too_short_asks_once_more_then_moves_on():
 
 
 def test_why_can_be_skipped():
-    s = _photo_session()
+    s = _struggled(_photo_session())
     _say(s, "the sign is wrong")
     assert s.handle({"type": "skip"})["state"] == "FIX"
 
 
-def test_reflect_skip_and_praise_for_no_hints():
-    s = start(S1)
-    ev(s, "pick_line", index=1)
-    ev(s, "pick_rule", rule_id="factor_sign_slip")
-    ev(s, "conflict_answer", lhs="12", rhs="2")
-    ev(s, "submit", text="(x - 2)(x - 3) = 0")
-    ev(s, "submit", text="x = 2 or x = 3")
-    v = ev(s, "submit", text="x = 3 or x = 4")
-    assert any(m["move"] == "praise_nohint" for m in v["messages"]) and v["ui"] == {"kind": "reflect"}
-    v = ev(s, "skip")
+def _solve_twin(s, v):
+    import sympy as sp
+    from tutor.checker import parse_line
+    lhs, rhs = parse_line(v["ui"]["problem"]).eqs[0]
+    roots = sp.solve(sp.Eq(lhs, rhs))
+    return s.handle({"type": "submit", "payload": {"text": " or ".join(f"x = {r}" for r in roots)}})
+
+
+def test_reflect_after_a_struggle_keeps_the_students_rule():
+    s = _struggled(_photo_session())
+    _say(s, "the sign is wrong")
+    s.handle({"type": "skip"})
+    s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
+    s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})
+    v = _solve_twin(s, s.handle({"type": "skip_redo"}))
+    assert v["ui"] == {"kind": "reflect"} and any(m["move"].startswith("praise_") for m in v["messages"])
+    v = _say(s, "check signs when I factorise")
+    assert v["state"] == "DONE" and v["summary"]["takeaway"] == "check signs when I factorise"
+
+
+def test_reflect_skip():
+    s = _struggled(_photo_session())
+    _say(s, "the sign is wrong")
+    s.handle({"type": "skip"})
+    s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
+    s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})
+    _solve_twin(s, s.handle({"type": "skip_redo"}))
+    v = s.handle({"type": "skip"})
     assert v["state"] == "DONE" and v["summary"]["takeaway"] is None
     no_leaks(s, v)

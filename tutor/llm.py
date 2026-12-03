@@ -65,7 +65,9 @@ def _gemini_rephrase(text: str, persona: str, lang: str, short: bool) -> str:
         f"Rewrite the tutor message below in your voice, in {lang_desc}.\n"
         "Rules: keep every number, line number and maths expression EXACTLY as written; "
         "do not add any new maths, numbers, steps, hints or answers; do not remove questions; "
-        f"{'at most 2 sentences' if short else 'about the same length'}; no emojis; no quotation marks around the whole message.\n"
+        "keep words that say whose it is (your / tera / aapka answer or step) so the student's answer is never presented as the right one; "
+        f"{'at most 2 sentences' if short else 'no longer than the original'}; do not add reassurance, filler or "
+        "small talk; no emojis; no quotation marks around the whole message.\n"
         "Return only the rewritten message.\n\nMessage:\n" + text
     )
     from tutor.gemini import generate
@@ -89,7 +91,7 @@ def word(move: str, slots: dict, persona: str, lang: str, secrets: guard.Secrets
             except Exception as exc:  # noqa: BLE001 — network / quota: fall back to the template
                 log.warning("gemini wording failed: %s", exc)
                 break
-            if not cand:
+            if not cand or len(cand) > len(base) * 1.2 + 10:   # padded: the short template is better
                 continue
             g = guard.check(cand, secrets)
             if g.ok:
