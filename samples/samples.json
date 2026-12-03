@@ -1,0 +1,279 @@
+{
+  "samples": [
+    {
+      "id": "student1_sign_slip",
+      "title": "Quadratic: sign slip",
+      "demo": "Student 1 (Bhai mode)",
+      "file": "student1_sign_slip.png",
+      "width": 1000,
+      "height": 650,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "x^2 - 5x + 6 = 0",
+          "box_2d": [
+            190,
+            122,
+            315,
+            571
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "(x + 2)(x + 3) = 0",
+          "box_2d": [
+            395,
+            119,
+            519,
+            671
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 2,
+          "latex": "x = -2 or x = -3",
+          "box_2d": [
+            592,
+            108,
+            703,
+            576
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    },
+    {
+      "id": "student2_square_of_sum",
+      "title": "(a + b)^2 trap",
+      "demo": "Student 2 (Teacher mode)",
+      "file": "student2_square_of_sum.png",
+      "width": 1000,
+      "height": 770,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "(x + 3)^2 + 2x = x^2 + 33",
+          "box_2d": [
+            157,
+            122,
+            276,
+            830
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "x^2 + 9 + 2x = x^2 + 33",
+          "box_2d": [
+            316,
+            118,
+            442,
+            770
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 2,
+          "latex": "2x = 24",
+          "box_2d": [
+            501,
+            103,
+            595,
+            352
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 3,
+          "latex": "x = 12",
+          "box_2d": [
+            658,
+            115,
+            751,
+            320
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    },
+    {
+      "id": "lost_root",
+      "title": "Dividing by x",
+      "demo": "Lost root",
+      "file": "lost_root.png",
+      "width": 1000,
+      "height": 530,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "x^2 = 3x",
+          "box_2d": [
+            229,
+            118,
+            390,
+            342
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "x = 3",
+          "box_2d": [
+            489,
+            110,
+            617,
+            283
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    },
+    {
+      "id": "elimination",
+      "title": "Elimination slip",
+      "demo": "Pair of linear equations",
+      "file": "elimination.png",
+      "width": 1000,
+      "height": 770,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "2x + y = 7, x + y = 4",
+          "box_2d": [
+            178,
+            105,
+            292,
+            771
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "x = 11",
+          "box_2d": [
+            335,
+            124,
+            427,
+            324
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 2,
+          "latex": "11 + y = 4",
+          "box_2d": [
+            496,
+            119,
+            610,
+            454
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 3,
+          "latex": "y = -7",
+          "box_2d": [
+            651,
+            116,
+            764,
+            326
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    },
+    {
+      "id": "expand_trap",
+      "title": "Simplify: (x + 3)^2 - x^2",
+      "demo": "Simplify mode",
+      "file": "expand_trap.png",
+      "width": 1000,
+      "height": 650,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "(x + 3)^2 - x^2",
+          "box_2d": [
+            193,
+            102,
+            325,
+            463
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "= x^2 + 9 - x^2",
+          "box_2d": [
+            382,
+            111,
+            530,
+            488
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 2,
+          "latex": "= 9",
+          "box_2d": [
+            580,
+            112,
+            702,
+            232
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    },
+    {
+      "id": "all_correct",
+      "title": "Linear: all correct",
+      "demo": "No over-correction",
+      "file": "all_correct.png",
+      "width": 1000,
+      "height": 650,
+      "lines": [
+        {
+          "id": 0,
+          "latex": "2x + 5 = 13",
+          "box_2d": [
+            223,
+            117,
+            331,
+            487
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 1,
+          "latex": "2x = 8",
+          "box_2d": [
+            408,
+            119,
+            516,
+            328
+          ],
+          "confidence": 0.99
+        },
+        {
+          "id": 2,
+          "latex": "x = 4",
+          "box_2d": [
+            597,
+            110,
+            703,
+            282
+          ],
+          "confidence": 0.99
+        }
+      ],
+      "synthetic": true
+    }
+  ]
+}
