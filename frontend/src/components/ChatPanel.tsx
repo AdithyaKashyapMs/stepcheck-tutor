@@ -134,7 +134,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
       {ui.kind === 'math' && (
         <form className="math-input" onSubmit={(e) => { e.preventDefault(); say(text) }}>
           {ui.from_line && (
-            <div className="from-line"><span className="lbl">from line {ui.from_no}</span><Tex text={ui.from_line} /></div>
+            <div className="from-line"><span className="lbl">start from</span><Tex text={ui.from_line} /></div>
           )}
           {ui.problem && (
             <div className="twin"><span className="lbl">{ui.label}</span><Tex text={ui.problem} block /></div>

@@ -1,3 +1,4 @@
+import re
 """End-to-end journeys through the state machine (templates only, no network)."""
 from tutor import guard
 from tutor.struggle import classify
@@ -162,9 +163,9 @@ def _say(s, text):
     return s.handle({"type": "say", "payload": {"text": text}})
 
 
-def test_explain_right_line_and_reason():
+def test_explain_right_reason():
     s = _photo_session()
-    v = _say(s, "line 3, the minus sign in front of 2 is wrong")
+    v = _say(s, "the minus sign in front of 2 is wrong")
     assert v["messages"][-2]["move"] == "explain_right" and s.state == "FIX"
 
 
@@ -174,23 +175,22 @@ def test_explain_in_hinglish():
     assert s.state == "FIX"
 
 
-def test_explain_reason_then_line():
+def test_explain_no_line_needed():
     s = _photo_session()
-    assert _say(s, "the sign is wrong")["messages"][-1]["move"] == "explain_what_only" and s.state == "LOCATE"
-    _say(s, "line 3")
-    assert s.state == "FIX"
+    _say(s, "the sign is wrong")
+    assert s.state == "FIX" and s.lines[2]["status"] == "broken"   # circled red on the photo
 
 
-def test_explain_right_line_wrong_reason():
+def test_explain_wrong_reason():
     s = _photo_session()
-    v = _say(s, "line 3, I squared it wrong")
-    assert v["messages"][-1]["move"] == "explain_line_yes_what_no" and s.state == "LOCATE"
+    v = _say(s, "I squared it wrong")
+    assert v["messages"][-1]["move"] == "explain_what_wrong" and s.state == "LOCATE"
 
 
-def test_explain_wrong_line():
+def test_explain_points_at_piece_only():
     s = _photo_session()
-    v = _say(s, "line 4 is wrong")
-    assert v["messages"][-1]["move"] == "pick_too_late" and s.state == "LOCATE"
+    v = _say(s, "something is off with 2(x - 3)")
+    assert v["messages"][-1]["move"] == "explain_part_only" and s.state == "LOCATE"
 
 
 def test_explain_with_a_correct_fix_skips_ahead():
@@ -225,7 +225,8 @@ def test_hints_go_slowly_topic_first_then_narrower():
     assert moves == ["hint_topic", "hint_answer_misfit", "hint_region", "hint_pair", "hint_sign_term"]
     texts = [m["text"] for m in v["messages"] if m["move"].startswith("hint_")]
     assert "+ and − signs" in texts[0]
-    assert "2(x - 3)" in texts[-1] and "line 3" in texts[-1]
+    assert "2(x - 3)" in texts[-1] and "x(x - 3) + 2(x - 3) = 0" in texts[-1]
+    assert all(not re.search(r"\bline \d", t) for t in texts)   # no line numbers: steps are quoted
     assert all("-2(x - 3)" not in t for t in texts)  # never the corrected piece
 
 

@@ -421,3 +421,4 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
 .explain textarea::placeholder { color: #5d6069; }
 .explain textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .explain .primary { justify-self: end; }
+.line-row.no-num { grid-template-columns: minmax(0, 1fr) auto; }

@@ -79,14 +79,11 @@ export function PhotoCircle({ imageId, size, lines, focus }: {
   const boxes = lines.map((l) => toBox(l.box_2d, w, h))
   const area = focus.map((i) => boxes[i]).filter((b): b is Box => !!b)
   const marked = lines.map((l, i) => ({ st: l.status, b: boxes[i] })).filter((m) => (m.st === 'broken' || m.st === 'fixed') && m.b)
-  const fs = Math.max(16, h * 0.028)
   return (
     <div className="photo">
       <img src={api.imageUrl(imageId)} alt="Your handwritten working" />
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
-        {boxes.map((b, i) => b && (
-          <text key={i} className="margin-no" x={Math.max(fs * 0.6, b[0] - fs * 1.1)} y={b[1] + b[3] / 2 + fs * 0.35} fontSize={fs}>{i + 1}</text>
-        ))}
+
         {area.length > 0 && (
           <path key={focus.join(',')} className="pen focus" pathLength={1} d={loopPath(union(area), w * 0.06, h * 0.035)} />
         )}
@@ -121,8 +118,7 @@ export function PhotoPanel({ lines, imageId, size, focus, onEdit }: Props) {
           {lines.map((l, i) => {
             const st = STATUS[l.status] ?? STATUS.unknown
             return (
-              <li key={l.id} className={`line-row ${st.cls} ${focus.includes(i) ? 'in-focus' : ''}`}>
-                <span className="line-no">{i + 1}</span>
+              <li key={l.id} className={`line-row no-num ${st.cls} ${focus.includes(i) ? 'in-focus' : ''}`}>
                 <div className="line-body">
                   <div className={l.status === 'fixed' ? 'struck' : ''}><Tex text={l.text} /></div>
                   {l.fixed_text && <div className="fixed-text"><span className="arrow">↳</span> <Tex text={l.fixed_text} /></div>}

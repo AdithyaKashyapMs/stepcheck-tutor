@@ -191,7 +191,7 @@ class Session:
 
     def _prompt_slots(self) -> dict:
         k = self.k or 1
-        return {"n": k + 1, "prev": k}
+        return {"n": k + 1, "prev": k, "prev_line": self._prev_text() if self.k is not None else ""}
 
     def _prompt(self) -> str:
         return llm.fill(f"prompt_{self.state}", self._prompt_slots(), self.persona, "en" if self.lang == "kn" else self.lang)
@@ -371,8 +371,9 @@ class Session:
             l["status"] = "ok" if j < k else ("broken" if j == k else "after")
 
     def _judge_explanation(self, text: str) -> None:
-        """The student says what the mistake is, in their own words. Check each part against SymPy's finding."""
-        k, n, prev = self.k, self.k + 1, self.k
+        """The student says what the mistake is, in their own words. No line numbers needed:
+        we check WHAT they say is wrong (kind of slip, the piece they point at, or a corrected step)."""
+        k = self.k
         r = explain.read(text, self.texts)
         rid = self.diag.rule_id if self.diag else "unknown"
         topic, term = self._topic()
@@ -381,8 +382,6 @@ class Session:
         pointed = bool(term and checker.normalize(term).replace(" ", "") in flat)
         if self.diag and self.diag.buggy_text:
             pointed = pointed or checker.normalize(self.diag.buggy_text).replace(" ", "") in flat
-        said = r.line or r.quoted_line
-        line_ok = said == n or (said is None and pointed)
         what_ok = bool(r.kinds & acc)
         what_wrong = bool(r.kinds) and not what_ok
         problem = self.texts[0] if self.analysis.mode == "equation" else None
@@ -390,53 +389,36 @@ class Session:
         fix_ok = same_kind and checker.verify_fix(self._prev_text(), r.fix, problem) and \
             checker.normalize(r.fix).replace(" ", "") != checker.normalize(self._prev_text()).replace(" ", "")
 
-        if fix_ok and (line_ok or said is None):
+        if fix_ok:
             self._mark_found()
             self.found_first_try = self.wrong_tries == 0
             self.fix_line = r.fix
             self.lines[k]["status"] = "fixed"
             self.lines[k]["fixed_text"] = r.fix
-            self._say("explain_right_fix", n=n)
+            self._say("explain_right_fix")
             if self._already_final(r.fix):
                 self._enter_twin()
             else:
                 self.state = FINISH
                 self._say("prompt_FINISH")
             return
-
-        if said is not None and said != n and not pointed:
-            self.wrong_tries += 1
-            if what_ok:
-                self.got_what = True
-            self._say("pick_too_early" if said < n else "pick_too_late", n=said)
-            self._bump("wrong")
-            if self.state == LOCATE and self.struggle.rung >= 1:
-                self._give_hint()
-            return
-
-        self.got_line = self.got_line or line_ok
-        self.got_what = self.got_what or what_ok
-        if self.got_line and self.got_what:
+        if what_ok:
             self._mark_found()
             self.found_first_try = self.wrong_tries == 0
-            self._say("explain_right", n=n, prev=prev, topic=topic)
+            self._say("explain_right", topic=topic, step=self.texts[k])
             if rid != "unknown":
                 self._enter_conflict()
             else:
                 self._enter_fix()
             return
-        if line_ok and what_wrong:
-            self.wrong_tries += 1
-            self._say("explain_line_yes_what_no", n=n, prev=prev)
-            self._bump("wrong")
-        elif self.got_line:
-            self._say("explain_line_only", n=n, prev=prev)
-        elif what_ok:
-            self._say("explain_what_only", topic=topic)
-        elif what_wrong:
+        if what_wrong:
             self.wrong_tries += 1
             self._say("explain_what_wrong")
             self._bump("wrong")
+            if self.state == LOCATE and self.struggle.rung >= 1:
+                self._give_hint()
+        elif pointed:
+            self._say("explain_part_only")
         else:
             self._say("explain_unclear")
 
@@ -514,7 +496,7 @@ class Session:
 
     def _enter_fix(self) -> None:
         self.state = FIX
-        self._say("fix_ask", n=self.k + 1, prev=self.k, prev_line=self._prev_text())
+        self._say("fix_ask", prev_line=self._prev_text())
 
     def _on_submit(self, p: dict) -> None:
         text = str(p.get("text", "")).strip()
@@ -543,9 +525,9 @@ class Session:
                     self._enter_twin()
                     return
                 self.state = FINISH
-                self._say("fix_right", n=self.k + 1)
+                self._say("fix_right")
                 return
-            self._say("fix_wrong", prev=self.k)
+            self._say("fix_wrong", prev_line=self._prev_text())
             self._bump("wrong")
             if self.state == FIX and self.struggle.rung >= 1:
                 self._give_hint()
@@ -648,13 +630,13 @@ class Session:
 
     def _detail_hint(self) -> tuple[str, dict]:
         """The narrowest hint: points at the exact piece, still never shows the fix."""
-        n, prev = self.k + 1, self.k
+        step, from_line = self.texts[self.k], self._prev_text()
         _, term = self._topic()
         if term:
-            return "hint_sign_term", {"term": term, "n": n}
+            return "hint_sign_term", {"term": term, "step": step}
         if self.diag and self.diag.node_text and self.diag.buggy_text:
-            return "hint_node", {"node": self.diag.node_text, "buggy": self.diag.buggy_text, "n": n}
-        return "hint_multiply_back", {"n": n, "prev": prev}
+            return "hint_node", {"node": self.diag.node_text, "buggy": self.diag.buggy_text}
+        return "hint_multiply_back", {"step": step, "from_line": from_line}
 
     def _answer_misfit(self) -> Optional[dict]:
         """One of the student's own values that does NOT fit the question (line 1), with both sides."""
@@ -675,15 +657,15 @@ class Session:
         n, prev = k + 1, k
         topic, _ = self._topic()
         out: list[tuple[str, dict]] = []
+        step, from_line = self.texts[k], self._prev_text()
         if s == LOCATE:
             out.append(("hint_topic", {"topic": topic}))
             mis = self._answer_misfit()
             if mis:
                 out.append(("hint_answer_misfit", mis))
-            lo, hi = max(2, k), min(len(self.lines), k + 2)   # 1-based: line 1 is the question
-            if hi - lo >= 2:
-                out.append(("hint_region", {"a": lo, "b": hi}))
-            out.append(("hint_pair", {"prev": prev, "n": n}))
+            if len(self.lines) > 3:
+                out.append(("hint_region", {}))
+            out.append(("hint_pair", {"from_line": from_line, "step": step}))
             out.append(self._detail_hint())
         elif s == EXPLAIN:
             out.append(("hint_explain_topic", {"topic": topic, "prev": prev, "n": n}))
@@ -692,13 +674,13 @@ class Session:
         elif s == CONFLICT:
             out += [("hint_conflict_small", {}), ("hint_conflict_next", {})]
         elif s == FIX:
-            out.append(("hint_fix_small", {"n": n, "topic": topic}))
+            out.append(("hint_fix_small", {"topic": topic}))
             out.append(self._detail_hint())
             if self.diag and self.diag.rule_id != "unknown":
                 out.append(("fix_hint", {"hint": self._rule()["fix_hint"]}))
             out.append(("hint_fix_check", {"prev": prev, "prev_line": self._prev_text()}))
         elif s == FINISH:
-            out += [("hint_finish_steps", {"n": n}), ("hint_finish_check", {})]
+            out += [("hint_finish_steps", {}), ("hint_finish_check", {})]
         elif s == TWIN:
             out += [("hint_twin_rule", {"topic": topic}), ("hint_twin_first", {})]
         return out
@@ -722,7 +704,7 @@ class Session:
         if self.state != LOCATE or self.k is None:
             return
         k, last = self.k, len(self.lines) - 1
-        if move == "hint_topic":
+        if move in ("hint_topic", "hint_answer_misfit"):
             self.focus = list(range(1, last + 1))                          # all the working, not the question
         elif move == "hint_region":
             self.focus = list(range(max(1, k - 1), min(last, k + 1) + 1))
@@ -778,8 +760,8 @@ class Session:
         if s == CONFLICT:
             return {"kind": "conflict", "lhs": self.ce.lhs_text, "rhs": self.ce.rhs_text}
         if s == FIX:
-            return {"kind": "math", "label": f"Rewrite line {self.k + 1}", "from_line": self._prev_text(),
-                    "from_no": self.k, "placeholder": "Type the corrected line"}
+            return {"kind": "math", "label": "Write the correct step", "from_line": self._prev_text(),
+                    "placeholder": "Type the correct step"}
         if s == FINISH:
             return {"kind": "math", "label": "Your final answer",
                     "placeholder": "e.g. x = 3" if self.analysis.mode == "equation" else "simplified expression"}
