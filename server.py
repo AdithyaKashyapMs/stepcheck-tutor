@@ -164,7 +164,14 @@ def get_session(sid: str):
 
 @app.post("/api/sessions/{sid}/events")
 def event(sid: str, body: EventIn):
-    return _get(sid).handle(body.model_dump())
+    ev = body.model_dump()
+    if ev["type"] == "new_attempt":  # a photo uploaded in the chat: attach its size from the server's copy
+        img = IMAGES.get(ev["payload"].get("image_id") or "")
+        if img:
+            ev["payload"]["image_size"] = [img["width"], img["height"]]
+        else:
+            ev["payload"].pop("image_id", None)
+    return _get(sid).handle(ev)
 
 
 @app.get("/api/sessions/{sid}/overlay.png")

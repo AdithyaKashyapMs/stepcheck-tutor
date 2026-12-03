@@ -9,7 +9,7 @@ import { StartScreen } from './components/StartScreen'
 import type { Draft, InLine, Lang, Meta, Persona, View } from './types'
 
 const IDLE_MS = 90_000
-const ACTIVE = new Set(['CONFIDENCE', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
+const ACTIVE = new Set(['CONFIDENCE', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])  // REDO: writing on paper takes time, no idle nudges
 
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null)

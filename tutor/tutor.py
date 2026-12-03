@@ -23,9 +23,10 @@ from . import checker, config, explain, guard, llm
 from .rules import chips_for, rule
 from .struggle import Struggle, classify
 
-CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN, DONE, HANDOFF = (
-    "CONFIRM", "CONFIDENCE", "LOCATE", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "TWIN", "DONE", "HANDOFF")
-STATES = [CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN, DONE, HANDOFF]
+CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, DONE, HANDOFF = (
+    "CONFIRM", "CONFIDENCE", "LOCATE", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "DONE", "HANDOFF")
+STATES = [CONFIRM, CONFIDENCE, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, DONE, HANDOFF]
+REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
 MATH_STATES = (FIX, FINISH, TWIN)
 
 
@@ -95,6 +96,7 @@ class Session:
         self.got_line = False             # student's explanation: named the right line ...
         self.got_what = False             # ... and the right kind of slip
         self.wrong_tries = 0
+        self.attempt_no = 1
         self.focus: list = []             # line indices circled on the photo ("somewhere here"), never just one line
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
@@ -397,7 +399,7 @@ class Session:
             self.lines[k]["fixed_text"] = r.fix
             self._say("explain_right_fix")
             if self._already_final(r.fix):
-                self._enter_twin()
+                self._after_fixed()
             else:
                 self.state = FINISH
                 self._say("prompt_FINISH")
@@ -522,7 +524,7 @@ class Session:
                 self.lines[self.k]["fixed_text"] = text
                 if self._already_final(text):
                     self._say("finish_right")
-                    self._enter_twin()
+                    self._after_fixed()
                     return
                 self.state = FINISH
                 self._say("fix_right")
@@ -535,7 +537,7 @@ class Session:
         if self.state == FINISH:
             if self._final_ok(self.texts[0], text):
                 self._say("finish_right")
-                self._enter_twin()
+                self._after_fixed()
                 return
             self._say("finish_wrong")
             self._bump("wrong")
@@ -563,6 +565,69 @@ class Session:
         line = checker.parse_line(text)
         assigns = [checker._assignment(l, r) for l, r in line.eqs] if line.eqs else []
         return bool(assigns) and all(assigns) and checker.check_answer(self.texts[0], text)
+
+    # ------------------------------------------------------------------ redo the whole solution, upload it
+    def _effort(self) -> int:
+        wrong = sum(1 for h in self.struggle.history if h["reason"] == "wrong_retry")
+        return wrong + self.wrong_tries + sum(self.hints_used.values())
+
+    def _after_fixed(self) -> None:
+        """Fixed and finished. If it took a lot of help, ask for the whole solution again, fresh, as a photo."""
+        if self._effort() >= REDO_AFTER and self.attempt_no < 3:
+            self.state = REDO
+            self._say("redo_ask")
+            return
+        self._enter_twin()
+
+    def _reset_attempt(self) -> None:
+        self.analysis = self.diag = self.ce = None
+        self.hints_used, self.focus, self.tested = {}, [], {}
+        self.got_line = self.got_what = False
+        self.wrong_tries = self.pick_tries = self.rule_tries = 0
+        self.fix_line = None
+        self.found_first_try = None
+        self.struggle.score = 0
+
+    def _on_new_attempt(self, p: dict) -> None:
+        """A fresh attempt: a new photo (or typed lines) uploaded in the chat. Checked from scratch."""
+        if self.state == CONFIRM:
+            return
+        raw = [d if isinstance(d, dict) else {"latex": str(d)} for d in (p.get("lines") or [])]
+        raw = [d for d in raw if str(d.get("latex", "")).strip()]
+        keep = [d for d in raw if checker.parse_line(d["latex"]).kind != "text"]
+        self._student("📷 New attempt" if p.get("image_id") else "My new attempt:\n" + "\n".join(d["latex"] for d in keep))
+        if len(keep) < 2:
+            self._say("redo_unreadable")
+            return
+        an = checker.analyse([d["latex"] for d in keep], "auto")
+        if an.unparsed:
+            bad = ", ".join(keep[i]["latex"] for i in an.unparsed[:2])
+            self._say("redo_unreadable_lines", lines=bad)
+            return
+        self.attempt_no += 1
+        self._reset_attempt()
+        self.lines = [dict(self._line(d, i)) for i, d in enumerate(keep)]
+        if p.get("image_id"):
+            self.image_id = p["image_id"]
+            self.image_size = tuple(p["image_size"]) if p.get("image_size") else None
+        else:
+            self.image_id, self.image_size = None, None
+        self.analysis, self.diag, self.mode = an, an.diagnosis, an.mode
+        if an.ok:
+            for l in self.lines:
+                l["status"] = "ok"
+            self._say("redo_all_correct")
+            self._enter_twin()
+            return
+        self._say("redo_still_wrong")
+        self.state = LOCATE
+        self.confident = False
+        self._say("thread_next")
+
+    def _on_skip_redo(self, p: dict) -> None:
+        if self.state == REDO:
+            self._student("Skip for now")
+            self._enter_twin()
 
     def _enter_twin(self) -> None:
         self.twin = pick_twin(self.diag.rule_id if self.diag else "unknown", self.analysis.mode, self.texts[0])
@@ -724,7 +789,7 @@ class Session:
         found = self.found_first_try is not None
         stuck = {
             LOCATE: "finding which line broke", EXPLAIN: "naming the rule they used",
-            CONFLICT: "checking the rule with numbers", FIX: "rewriting the broken line",
+            CONFLICT: "checking the rule with numbers", FIX: "rewriting the broken line", REDO: "redoing the whole solution",
             FINISH: "finishing from the fixed line", TWIN: "the twin problem",
         }.get(self.prev_state or self.state, "getting started")
         return {
@@ -768,6 +833,8 @@ class Session:
         if s == TWIN:
             return {"kind": "math", "label": "Twin problem", "problem": self.twin,
                     "placeholder": "e.g. x = 3" if checker.parse_line(self.twin).kind != "expr" else "simplified expression"}
+        if s == REDO:
+            return {"kind": "redo"}
         if s == HANDOFF:
             return {"kind": "handoff"}
         if s == DONE:

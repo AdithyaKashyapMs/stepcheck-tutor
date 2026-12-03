@@ -557,6 +557,41 @@ TEACHER_HI.update({
     "finish_wrong": "Thoda galat hai. Apna answer question mein rakh ke check kijiye.",
 })
 
+
+# ---- Redo: after a hard fix, write the whole solution again and upload it in the chat.
+BHAI_EN.update({
+    "redo_ask": "You did it, bro! But that one took some fighting. To make it stick, write the WHOLE solution again on paper, fresh, and upload a photo here. I'll check every step.",
+    "redo_unreadable": "Couldn't read enough of that, bro. Try a clearer photo, or type your steps, one per line.",
+    "redo_unreadable_lines": "I couldn't read this part: {lines}. Retake the photo a bit closer, or type it.",
+    "redo_all_correct": "Every single step is right this time! See? It's in your head now.",
+    "redo_still_wrong": "Good try! Most of it is solid, but there's still one slip in there.",
+    "prompt_REDO": "Write the whole solution again and upload a photo, or type it.",
+})
+BHAI_HI.update({
+    "redo_ask": "Kar diya bro! Par ye wala thoda tough tha. Pakka yaad rehne ke liye, poora solution phir se paper pe fresh likh aur yahan photo upload kar. Main har step check karunga.",
+    "redo_unreadable": "Itna padh nahi paaya bro. Thodi clear photo le, ya apne steps type kar, ek line mein ek.",
+    "redo_unreadable_lines": "Yeh hissa padh nahi paaya: {lines}. Photo thoda paas se le, ya type kar de.",
+    "redo_all_correct": "Is baar har step sahi hai! Dekha? Ab dimaag mein baith gaya.",
+    "redo_still_wrong": "Badhiya try! Zyada tar sahi hai, par abhi bhi ek chhoti galti hai.",
+    "prompt_REDO": "Poora solution phir se likh aur photo upload kar, ya type kar.",
+})
+TEACHER_EN.update({
+    "redo_ask": "Well done, you got there. That took real effort, so let's make it stick: write the whole solution again on paper, from the start, and upload a photo here. I will check every step.",
+    "redo_unreadable": "I could not read enough of that. Please take a clearer photo, or type your steps, one per line.",
+    "redo_unreadable_lines": "I could not read this part: {lines}. Retake the photo a little closer, or type it.",
+    "redo_all_correct": "Every step is correct this time. Well done, you have really learned it.",
+    "redo_still_wrong": "Good attempt. Most of it is correct, but there is still one mistake.",
+    "prompt_REDO": "Write the whole solution again and upload a photo, or type it.",
+})
+TEACHER_HI.update({
+    "redo_ask": "Shabaash, aap pahunch gaye. Isme mehnat lagi, toh ise pakka karte hain: poora solution phir se paper pe shuru se likhiye aur yahan photo upload kijiye. Har step check hoga.",
+    "redo_unreadable": "Itna padha nahi ja saka. Thodi clear photo lijiye, ya apne steps type kijiye, ek line mein ek.",
+    "redo_unreadable_lines": "Yeh hissa padha nahi ja saka: {lines}. Photo thoda paas se lijiye, ya type kijiye.",
+    "redo_all_correct": "Is baar har step sahi hai. Bahut badhiya, aapne sach mein seekh liya.",
+    "redo_still_wrong": "Achhi koshish. Zyada tar sahi hai, par abhi bhi ek galti hai.",
+    "prompt_REDO": "Poora solution phir se likhiye aur photo upload kijiye, ya type kijiye.",
+})
+
 PERSONAS = {
     "bhai": {
         "name": "Bhai",

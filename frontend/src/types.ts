@@ -30,6 +30,7 @@ export type UI =
   | { kind: 'conflict'; lhs: string; rhs: string }
   | { kind: 'math'; label: string; placeholder: string; from_line?: string; from_no?: number; problem?: string }
   | { kind: 'handoff' }
+  | { kind: 'redo' }
   | { kind: 'done' }
   | { kind: 'confirm' }
 

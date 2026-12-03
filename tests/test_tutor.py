@@ -268,3 +268,95 @@ def test_photo_circle_narrows_but_never_one_line():
     assert all(len(f) >= 2 for f in seen)                 # always an area, never the exact line
     assert seen[-1] == [1, 2]                             # at most: the jump from line 2 to line 3
     assert s.handle({"type": "pick_line", "payload": {"index": 2}})["focus"] == []
+
+
+# ---- redo: after a hard fix, write the whole solution again and upload it in the chat
+def _hard_fix(s):
+    for _ in range(3):
+        s.handle({"type": "hint"})
+    _say(s, "the sign is wrong")
+    s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
+    return s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})
+
+
+def test_hard_fix_asks_for_redo():
+    v = _hard_fix(_photo_session())
+    assert v["state"] == "REDO" and v["ui"] == {"kind": "redo"}
+
+
+def test_easy_fix_goes_straight_to_twin():
+    s = _photo_session()
+    _say(s, "the sign is wrong")
+    s.handle({"type": "submit", "payload": {"text": "x(x - 3) - 2(x - 3) = 0"}})
+    assert s.handle({"type": "submit", "payload": {"text": "x = 3 or x = 2"}})["state"] == "TWIN"
+
+
+def test_redo_still_wrong_goes_back_to_finding_it():
+    s = _photo_session()
+    _hard_fix(s)
+    v = s.handle({"type": "new_attempt", "payload": {"lines": ["x^2 - 5x + 6 = 0", "(x - 2)(x + 3) = 0", "x = 2 or x = -3"]}})
+    assert v["state"] == "LOCATE" and len(v["lines"]) == 3 and s.attempt_no == 2
+
+
+def test_redo_all_correct_goes_to_twin():
+    s = _photo_session()
+    _hard_fix(s)
+    v = s.handle({"type": "new_attempt", "payload": {"lines": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 or x = 3"]}})
+    assert v["state"] == "TWIN" and all(l["status"] == "ok" for l in v["lines"])
+
+
+def test_redo_unreadable_stays():
+    s = _photo_session()
+    _hard_fix(s)
+    v = s.handle({"type": "new_attempt", "payload": {"lines": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3 = 0"]}})
+    assert v["state"] == "REDO" and v["messages"][-1]["move"] == "redo_unreadable_lines"
+
+
+def test_redo_skip():
+    s = _photo_session()
+    _hard_fix(s)
+    assert s.handle({"type": "skip_redo"})["state"] == "TWIN"
+
+
+def _struggle_to_finish(s):
+    """Student 1 path, but with wrong picks and hints along the way, so redo kicks in."""
+    ev(s, "pick_line", index=2)          # wrong
+    ev(s, "hint")
+    ev(s, "pick_line", index=1)
+    ev(s, "hint")
+    ev(s, "pick_rule", rule_id="factor_sign_slip")
+    ev(s, "conflict_answer", lhs="12", rhs="2")
+    ev(s, "submit", text="(x - 2)(x - 3) = 0")
+    return ev(s, "submit", text="x = 2 or x = 3")
+
+
+def test_lots_of_help_asks_for_full_redo_then_correct_redo_goes_to_twin():
+    s = start(S1)
+    v = _struggle_to_finish(s)
+    assert v["state"] == "REDO" and v["ui"]["kind"] == "redo"
+    v = ev(s, "new_attempt", lines=["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 or x = 3"])
+    assert v["state"] == "TWIN"
+    no_leaks(s, v)
+
+
+def test_redo_with_a_new_mistake_is_checked_from_scratch():
+    s = start(S1)
+    _struggle_to_finish(s)
+    v = ev(s, "new_attempt", lines=["x^2 - 5x + 6 = 0", "(x - 1)(x - 6) = 0", "x = 1 or x = 6"])
+    assert v["state"] == "LOCATE" and s.attempt_no == 2
+    no_leaks(s, v)
+
+
+def test_redo_can_be_skipped():
+    s = start(S1)
+    _struggle_to_finish(s)
+    assert ev(s, "skip_redo")["state"] == "TWIN"
+
+
+def test_quick_fix_skips_redo():
+    s = start(S1)
+    ev(s, "pick_line", index=1)
+    ev(s, "pick_rule", rule_id="factor_sign_slip")
+    ev(s, "conflict_answer", lhs="12", rhs="2")
+    ev(s, "submit", text="(x - 2)(x - 3) = 0")
+    assert ev(s, "submit", text="x = 2 or x = 3")["state"] == "TWIN"

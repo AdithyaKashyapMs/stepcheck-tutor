@@ -24,9 +24,13 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 
 Every step (naming the rule, the counterexample, the fix, the twin) has its own short hint list. When the hints run out, the help ladder takes over.
 
-**A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → LOCATE → EXPLAIN → CONFLICT → FIX → TWIN → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
+**A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → LOCATE → EXPLAIN → CONFLICT → FIX → FINISH → (REDO) → TWIN → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
 
 **When a student struggles**, a struggle score moves them up a 5-rung help ladder: two lines only → language switch → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
+
+**Redo, then prove it.** If finding and fixing the mistake took a lot of help (wrong tries plus hints ≥ 3), the tutor asks the student to write the *whole* solution again on paper and upload a photo with **📷 Upload** in the chat (or type it). The new attempt is checked from scratch: all correct → twin problem; another slip → back to finding it.
+
+**Voice.** 🎤 on every input lets the student speak instead of type. In maths boxes, "x squared minus five x plus six equals zero" becomes `x^2 - 5x + 6 = 0`. 🔊 reads the tutor's messages aloud. Both use the browser's built-in Web Speech API (Chrome, Edge, Safari): no key, nothing leaves the browser except to the browser's own speech service.
 
 **Two personas.** *Bhai* is a playful Hinglish best friend. *Teacher* is firm ("I'm pointing at line 3"). Neither one is ever shaming.
 
@@ -112,6 +116,8 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 | Counterexample probes avoid the true answer's values | Any small number | A probe of x = 3 for a problem whose answer is 3 would be a hint |
 | Twin answers solved by SymPy at runtime | Store answers in JSON | Nothing to leak or mistype in the data files |
 | Check screen only when a line can't be read | Always make the student confirm every line | Real photos include "Q2.", "Sol:", "Ans: ..."; forcing a confirm on clean pages added a step with nothing to do. Misreads stay fixable with **Edit lines** |
+| Redo the whole solution after a hard fix | Move straight to the twin | Fixing one line with help is not the same as owning the method; a fresh, complete attempt shows it stuck |
+| Browser Web Speech API for voice | Server speech-to-text (Gemini/Whisper) | Works with no key and no upload of audio; Indian-English recognition handles Hinglish in Latin script |
 | Help ladder ends in a Didi card | Reveal the answer after N tries | A human mentor gets the context (lines, suspected rule, signals) instead |
 
 ## Limitations
@@ -121,6 +127,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 - **Struggle thresholds are untuned** (+2 wrong retry, +1 confused, +1 per 90 s idle, threshold 3).
 - **Small test set** and synthetic sample handwriting. Vision accuracy on real student photos is not yet measured.
 - Kannada wording needs a Gemini key; built-in templates cover English and Hinglish.
+- Voice needs a browser with the Web Speech API (Chrome, Edge, Safari); Firefox hides the 🎤 button. Spoken maths covers common phrases ("squared", "open bracket", "equals"), not every way of saying it.
 - Sessions are kept in memory (single process); a restart clears them.
 
 ## Project structure

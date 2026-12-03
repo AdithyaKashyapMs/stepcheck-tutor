@@ -3,7 +3,7 @@ import type { Persona, Struggle, View } from '../types'
 
 const STEPS: [string, string][] = [
   ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['EXPLAIN', 'Your rule'], ['CONFLICT', 'Test the rule'],
-  ['FIX', 'Fix'], ['TWIN', 'Twin'], ['DONE', 'Done'],
+  ['FIX', 'Fix'], ['REDO', 'Redo'], ['TWIN', 'Twin'], ['DONE', 'Done'],
 ]
 
 function stepIndex(state: string) {
