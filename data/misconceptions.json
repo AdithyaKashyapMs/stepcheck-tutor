@@ -1,0 +1,497 @@
+{
+  "_about": "NCERT Class 10 buggy rules. 'chip' is how a student would describe the rule they used. 'counterexample' uses plain numbers and is evaluated by SymPy at runtime (never trusted as written). 'equal' says whether both sides are expected to match. 'worked' is a DIFFERENT problem solved with the true rule — never the student's own problem.",
+  "rules": [
+    {
+      "id": "square_of_sum",
+      "name": "(a + b)^2 = a^2 + b^2",
+      "chip": "Square each term: (a + b)^2 = a^2 + b^2",
+      "true_rule": "(a + b)^2 = a^2 + 2ab + b^2",
+      "fix_hint": "Write (a + b)^2 as (a + b)(a + b) and multiply every term by every term.",
+      "counterexample": {
+        "lhs": "(1 + 2)^2",
+        "rhs": "1^2 + 2^2",
+        "equal": false
+      },
+      "raju": "Raju also wrote (a + b)^2 = a^2 + b^2. Then he tried it with real numbers and got two different answers for the same thing. He drew a square of side (a + b) and noticed two extra rectangles, each a × b, that his rule forgot.",
+      "worked": {
+        "problem": "(y + 5)^2",
+        "steps": [
+          "(y + 5)^2 = (y + 5)(y + 5)",
+          "= y^2 + 5y + 5y + 25",
+          "= y^2 + 10y + 25"
+        ]
+      },
+      "family": [
+        "product_missing_middle",
+        "square_of_difference",
+        "partial_distribution"
+      ]
+    },
+    {
+      "id": "square_of_difference",
+      "name": "(a - b)^2 = a^2 - b^2",
+      "chip": "(a - b)^2 = a^2 - b^2",
+      "true_rule": "(a - b)^2 = a^2 - 2ab + b^2",
+      "fix_hint": "(a - b)^2 means (a - b)(a - b). Multiply it out term by term and watch the signs.",
+      "counterexample": {
+        "lhs": "(5 - 2)^2",
+        "rhs": "5^2 - 2^2",
+        "equal": false
+      },
+      "raju": "Raju thought (a - b)^2 was a^2 - b^2. He checked with 5 and 2: one side gave 9, the other gave 21. Same expression can't have two values.",
+      "worked": {
+        "problem": "(y - 4)^2",
+        "steps": [
+          "(y - 4)^2 = (y - 4)(y - 4)",
+          "= y^2 - 4y - 4y + 16",
+          "= y^2 - 8y + 16"
+        ]
+      },
+      "family": [
+        "square_of_sum",
+        "product_missing_middle",
+        "negative_distribution"
+      ]
+    },
+    {
+      "id": "product_missing_middle",
+      "name": "(a + b)(c + d) = ac + bd",
+      "chip": "Multiply first with first and last with last",
+      "true_rule": "(a + b)(c + d) = ac + ad + bc + bd",
+      "fix_hint": "Every term in the first bracket must multiply every term in the second bracket: that's four products.",
+      "counterexample": {
+        "lhs": "(1 + 2)(1 + 3)",
+        "rhs": "1×1 + 2×3",
+        "equal": false
+      },
+      "raju": "Raju multiplied only the 'first with first' and 'last with last'. When he counted the boxes in a 2-by-2 grid, he found four boxes, not two.",
+      "worked": {
+        "problem": "(y + 4)(y + 1)",
+        "steps": [
+          "(y + 4)(y + 1) = y·y + y·1 + 4·y + 4·1",
+          "= y^2 + y + 4y + 4",
+          "= y^2 + 5y + 4"
+        ]
+      },
+      "family": [
+        "square_of_sum",
+        "partial_distribution",
+        "factor_sign_slip"
+      ]
+    },
+    {
+      "id": "partial_distribution",
+      "name": "k(a + b) = ka + b",
+      "chip": "Multiply the number into the first term only",
+      "true_rule": "k(a + b) = ka + kb",
+      "fix_hint": "The number outside the bracket multiplies EVERY term inside it.",
+      "counterexample": {
+        "lhs": "3(2 + 4)",
+        "rhs": "3×2 + 4",
+        "equal": false
+      },
+      "raju": "Raju bought 3 packets, each with 2 pens and 4 pencils. He counted 6 pens but only 4 pencils, then wondered why the shopkeeper charged him for 12 pencils.",
+      "worked": {
+        "problem": "4(y + 3) = 20",
+        "steps": [
+          "4y + 12 = 20",
+          "4y = 8",
+          "y = 2"
+        ]
+      },
+      "family": [
+        "negative_distribution",
+        "square_of_sum",
+        "transpose_sign"
+      ]
+    },
+    {
+      "id": "negative_distribution",
+      "name": "-k(a - b) = -ka - kb",
+      "chip": "The minus sign only goes to the first term",
+      "true_rule": "-k(a - b) = -ka + kb",
+      "fix_hint": "A minus outside the bracket flips the sign of EVERY term inside: minus times minus is plus.",
+      "counterexample": {
+        "lhs": "-(5 - 2)",
+        "rhs": "-5 - 2",
+        "equal": false
+      },
+      "raju": "Raju had ₹5 and owed ₹2, so he had ₹3. When his friend took all of it away, Raju wrote -5 - 2 and was very confused to be ₹7 poorer.",
+      "worked": {
+        "problem": "10 - 3(y - 2) = 4",
+        "steps": [
+          "10 - 3y + 6 = 4",
+          "16 - 3y = 4",
+          "-3y = -12",
+          "y = 4"
+        ]
+      },
+      "family": [
+        "partial_distribution",
+        "transpose_sign",
+        "square_of_difference"
+      ]
+    },
+    {
+      "id": "sqrt_of_sum",
+      "name": "√(a + b) = √a + √b",
+      "chip": "Take the square root of each term separately",
+      "true_rule": "√(a + b) cannot be split; √(ab) = √a·√b works only for products",
+      "fix_hint": "A square root can be split over multiplication, never over addition.",
+      "counterexample": {
+        "lhs": "sqrt(9 + 16)",
+        "rhs": "sqrt(9) + sqrt(16)",
+        "equal": false
+      },
+      "raju": "Raju split √(9 + 16) into 3 + 4 = 7. Then his friend asked him: what is √25? Raju had to admit it was 5.",
+      "worked": {
+        "problem": "√(y^2) = 6",
+        "steps": [
+          "y^2 = 36",
+          "y = 6 or y = -6"
+        ]
+      },
+      "family": [
+        "square_of_sum",
+        "fraction_add",
+        "exponent_rules"
+      ]
+    },
+    {
+      "id": "fraction_add",
+      "name": "a/b + c/d = (a + c)/(b + d)",
+      "chip": "Add the tops and add the bottoms",
+      "true_rule": "a/b + c/d = (ad + bc)/bd: make the denominators the same first",
+      "fix_hint": "Make the denominators the same first (use the LCM), then add the numerators only.",
+      "counterexample": {
+        "lhs": "1/2 + 1/2",
+        "rhs": "(1 + 1)/(2 + 2)",
+        "equal": false
+      },
+      "raju": "Raju ate half a pizza and then another half. By his rule he ate 2/4, which is still half a pizza. His stomach disagreed.",
+      "worked": {
+        "problem": "y/4 + y/6 = 5",
+        "steps": [
+          "3y/12 + 2y/12 = 5",
+          "5y/12 = 5",
+          "5y = 60",
+          "y = 12"
+        ]
+      },
+      "family": [
+        "partial_cancel",
+        "partial_division",
+        "sqrt_of_sum"
+      ]
+    },
+    {
+      "id": "exponent_rules",
+      "name": "x^m · x^n = x^(mn)",
+      "chip": "Multiply the powers when multiplying same bases",
+      "true_rule": "x^m · x^n = x^(m+n) and (x^m)^n = x^(mn)",
+      "fix_hint": "Write the powers out as repeated multiplication and count how many x's there are.",
+      "counterexample": {
+        "lhs": "2^2 * 2^3",
+        "rhs": "2^6",
+        "equal": false
+      },
+      "raju": "Raju wrote 2^2 × 2^3 = 2^6. Then he counted the 2's: (2×2) × (2×2×2) only has five 2's.",
+      "worked": {
+        "problem": "y^3 · y^4",
+        "steps": [
+          "(y·y·y)(y·y·y·y)",
+          "= y^7"
+        ]
+      },
+      "family": [
+        "sqrt_of_sum",
+        "square_of_sum",
+        "fraction_add"
+      ]
+    },
+    {
+      "id": "partial_cancel",
+      "name": "(a + b)/a = b",
+      "chip": "Cancel the matching term on top and bottom",
+      "true_rule": "Only common FACTORS cancel: (a + b)/a = 1 + b/a",
+      "fix_hint": "You can only cancel something that multiplies the WHOLE top and the whole bottom.",
+      "counterexample": {
+        "lhs": "(4 + 2)/2",
+        "rhs": "2 + 2",
+        "equal": false
+      },
+      "raju": "Raju cancelled the 2 in (4 + 2)/2 and got 4. But 6 sweets shared by 2 friends is 3 each, not 4.",
+      "worked": {
+        "problem": "(6y + 9)/3 = 7",
+        "steps": [
+          "2y + 3 = 7",
+          "2y = 4",
+          "y = 2"
+        ]
+      },
+      "family": [
+        "partial_division",
+        "fraction_add",
+        "partial_distribution"
+      ]
+    },
+    {
+      "id": "transpose_sign",
+      "name": "Move a term across '=' without changing its sign",
+      "chip": "Move the term to the other side as it is",
+      "true_rule": "A term that crosses '=' changes sign (+ becomes -, - becomes +)",
+      "fix_hint": "Do the same thing to both sides: to remove +5 from the left, subtract 5 from BOTH sides.",
+      "counterexample": {
+        "lhs": "7",
+        "rhs": "10 + 3",
+        "equal": false
+      },
+      "raju": "Raju knew 7 + 3 = 10. He moved the 3 across without changing its sign and wrote 7 = 10 + 3, which says 7 = 13.",
+      "worked": {
+        "problem": "4y - 7 = 9",
+        "steps": [
+          "4y = 9 + 7",
+          "4y = 16",
+          "y = 4"
+        ]
+      },
+      "family": [
+        "coefficient_as_term",
+        "partial_division",
+        "negative_distribution"
+      ]
+    },
+    {
+      "id": "coefficient_as_term",
+      "name": "ax = b  →  x = b - a",
+      "chip": "Move the number in front of x by subtracting it",
+      "true_rule": "ax = b  →  x = b / a (divide, because a multiplies x)",
+      "fix_hint": "The number in front of x is MULTIPLYING x, so undo it by dividing both sides.",
+      "counterexample": {
+        "lhs": "3 × (12 - 3)",
+        "rhs": "12",
+        "equal": false
+      },
+      "raju": "Raju read 3x = 12 and wrote x = 12 - 3 = 9. Then he checked: 3 × 9 = 27, not 12. Three bags of 9 is too many sweets.",
+      "worked": {
+        "problem": "4y = 28",
+        "steps": [
+          "y = 28 / 4",
+          "y = 7"
+        ]
+      },
+      "family": [
+        "transpose_sign",
+        "partial_division",
+        "divide_by_variable"
+      ]
+    },
+    {
+      "id": "partial_division",
+      "name": "Divide only some terms by k",
+      "chip": "Divide only the x term by the number",
+      "true_rule": "Dividing an equation by k divides EVERY term on BOTH sides",
+      "fix_hint": "If you divide, divide every single term on both sides by the same number.",
+      "counterexample": {
+        "lhs": "(4 + 6)/2",
+        "rhs": "4/2 + 6",
+        "equal": false
+      },
+      "raju": "Raju split ₹10 (a ₹4 coin pile and a ₹6 pile) between 2 friends, but only halved the ₹4 pile. Somehow he gave away ₹8 out of ₹10 to just one friend.",
+      "worked": {
+        "problem": "3y + 6 = 21",
+        "steps": [
+          "y + 2 = 7",
+          "y = 5"
+        ]
+      },
+      "family": [
+        "partial_cancel",
+        "transpose_sign",
+        "coefficient_as_term"
+      ]
+    },
+    {
+      "id": "factor_sign_slip",
+      "name": "Factor signs flipped",
+      "chip": "x^2 - 5x + 6 → (x + 2)(x + 3)",
+      "true_rule": "Find two numbers that multiply to c AND add to b — keep the signs of b and c",
+      "fix_hint": "Multiply your brackets back out. Does it give the line before? Check the sign of the middle term.",
+      "counterexample": {
+        "lhs": "(1 + 2)(1 + 3)",
+        "rhs": "1^2 - 5×1 + 6",
+        "equal": false
+      },
+      "raju": "Raju factorised fast and wrote (x + 2)(x + 3). Then he multiplied it back out and got +5x in the middle where he started with -5x.",
+      "worked": {
+        "problem": "y^2 - 7y + 10 = 0",
+        "steps": [
+          "two numbers: multiply to +10, add to -7 → -2 and -5",
+          "(y - 2)(y - 5) = 0",
+          "y = 2 or y = 5"
+        ]
+      },
+      "family": [
+        "formula_denominator",
+        "zero_product_nonzero",
+        "product_missing_middle"
+      ]
+    },
+    {
+      "id": "formula_denominator",
+      "name": "Quadratic formula: dividing by 2 instead of 2a",
+      "chip": "x = (-b ± √D) / 2",
+      "true_rule": "x = (-b ± √(b^2 - 4ac)) / 2a",
+      "fix_hint": "Check the bottom of the quadratic formula: it is 2a, not just 2.",
+      "counterexample": {
+        "lhs": "2×4^2 - 6×4 + 4",
+        "rhs": "0",
+        "equal": false
+      },
+      "raju": "Raju used the formula on 2y^2 - 6y + 4 = 0 and divided by 2 instead of 2a = 4. He got y = 4, put it back in and got 12, not 0.",
+      "worked": {
+        "problem": "2y^2 - 6y + 4 = 0",
+        "steps": [
+          "a = 2, b = -6, c = 4, D = 36 - 32 = 4",
+          "y = (6 ± 2) / (2×2)",
+          "y = 2 or y = 1"
+        ]
+      },
+      "family": [
+        "factor_sign_slip",
+        "sqrt_lost_negative",
+        "coefficient_as_term"
+      ]
+    },
+    {
+      "id": "divide_by_variable",
+      "name": "Dividing both sides by x (losing x = 0)",
+      "chip": "Cancel x from both sides",
+      "true_rule": "Never divide by something that could be 0; bring everything to one side and factor",
+      "fix_hint": "Instead of dividing by x, move everything to one side and take x common.",
+      "counterexample": {
+        "lhs": "0 × 7",
+        "rhs": "0 × 2",
+        "equal": true
+      },
+      "raju": "Raju saw 0 × 7 = 0 × 2 and cancelled the 0s, proving that 7 = 2. His teacher smiled and asked him what he had just divided by.",
+      "worked": {
+        "problem": "y^2 = 5y",
+        "steps": [
+          "y^2 - 5y = 0",
+          "y(y - 5) = 0",
+          "y = 0 or y = 5"
+        ]
+      },
+      "family": [
+        "sqrt_lost_negative",
+        "coefficient_as_term",
+        "partial_cancel"
+      ]
+    },
+    {
+      "id": "zero_product_nonzero",
+      "name": "(a)(b) = c  →  a = c or b = c",
+      "chip": "Set each bracket equal to the number on the right",
+      "true_rule": "Only (a)(b) = 0 lets you split into a = 0 or b = 0",
+      "fix_hint": "Splitting brackets only works when the right side is 0. Expand and bring everything to one side first.",
+      "counterexample": {
+        "lhs": "(4 - 2)(4 - 3)",
+        "rhs": "6",
+        "equal": false
+      },
+      "raju": "Raju knew 2 × 3 = 6, so he thought each bracket must be 6. But 6 × 1 is also 6, and so is 1.5 × 4 — the brackets could be anything.",
+      "worked": {
+        "problem": "(y - 1)(y - 4) = 4",
+        "steps": [
+          "y^2 - 5y + 4 = 4",
+          "y^2 - 5y = 0",
+          "y(y - 5) = 0",
+          "y = 0 or y = 5"
+        ]
+      },
+      "family": [
+        "factor_sign_slip",
+        "divide_by_variable",
+        "sqrt_lost_negative"
+      ]
+    },
+    {
+      "id": "sqrt_lost_negative",
+      "name": "x^2 = c  →  only x = √c",
+      "chip": "Take the square root: only the positive one",
+      "true_rule": "x^2 = c (c > 0) gives x = √c OR x = -√c",
+      "fix_hint": "Two different numbers square to the same positive number. Write both.",
+      "counterexample": {
+        "lhs": "(-5)^2",
+        "rhs": "5^2",
+        "equal": true
+      },
+      "raju": "Raju solved y^2 = 25 and wrote y = 5. His friend squared -5 and also got 25, so Raju had lost a whole answer.",
+      "worked": {
+        "problem": "(y + 2)^2 = 16",
+        "steps": [
+          "y + 2 = 4 or y + 2 = -4",
+          "y = 2 or y = -6"
+        ]
+      },
+      "family": [
+        "divide_by_variable",
+        "square_of_sum",
+        "formula_denominator"
+      ]
+    },
+    {
+      "id": "elimination_sign",
+      "name": "Elimination: subtract the left sides but add the right sides",
+      "chip": "Subtract the x-parts but add the numbers",
+      "true_rule": "Whatever you do to the left sides (add or subtract), do the SAME to the right sides",
+      "fix_hint": "Subtracting one equation from another means subtracting BOTH sides: left from left AND right from right.",
+      "counterexample": {
+        "lhs": "5 - 2",
+        "rhs": "5 + 2",
+        "equal": false
+      },
+      "raju": "Raju took 5 = 5 and 2 = 2 and subtracted them, but on one side he added. He ended up with 3 = 7 and knew something had gone wrong.",
+      "worked": {
+        "problem": "3a + b = 11, a + b = 5",
+        "steps": [
+          "(3a + b) - (a + b) = 11 - 5",
+          "2a = 6",
+          "a = 3, b = 2"
+        ]
+      },
+      "family": [
+        "transpose_sign",
+        "negative_distribution",
+        "coefficient_as_term"
+      ]
+    }
+  ],
+  "unknown": {
+    "id": "unknown",
+    "name": "Something else",
+    "chip": "I'm not sure which rule I used",
+    "true_rule": "Each line must have exactly the same solutions as the line before it",
+    "fix_hint": "Redo just this one line from the line above it, slowly, one operation at a time.",
+    "counterexample": {
+      "lhs": "1 + 1",
+      "rhs": "1 + 1",
+      "equal": true
+    },
+    "raju": "Raju once rushed a line and couldn't see why. He covered everything except the two lines and redid that one step out loud, and found it.",
+    "worked": {
+      "problem": "5y - 3 = 2y + 9",
+      "steps": [
+        "5y - 2y = 9 + 3",
+        "3y = 12",
+        "y = 4"
+      ]
+    },
+    "family": [
+      "transpose_sign",
+      "partial_distribution",
+      "square_of_sum"
+    ]
+  }
+}
