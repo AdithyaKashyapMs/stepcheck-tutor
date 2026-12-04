@@ -24,7 +24,7 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 
 Every step (naming the rule, the counterexample, the fix, the twin) has its own short hint list. When the hints run out, the help ladder takes over.
 
-**A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → LOCATE → WHY → CONFLICT → FIX → FINISH → (REDO) → TWIN → REFLECT → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
+**A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → (NEXT) → LOCATE → WHY → CONFLICT → FIX → FINISH → (REDO) → TWIN → REFLECT → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
 
 **When a student struggles**, a struggle score moves them up a 5-rung help ladder: two lines only → language switch → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
 
@@ -34,6 +34,8 @@ Every step (naming the rule, the counterexample, the fix, the twin) has its own 
 - **Skimming hints**: hints pressed less than 12 s apart with no try in between. The tutor asks for one try first, even a wrong one, and then gives the next hint.
 
 Right after the student finds the mistake, the tutor asks **"why is it wrong?"** in one line, in their own words. Explaining it themselves is what makes it stick. The answer isn't graded: a too-short reply gets one "a little more?", and it can always be skipped. At the end, the tutor praises the **strategy** that worked, not the student ("you found it without any hints", "putting your answer back into the question is what found it", "you were stuck and kept going"). Then it asks **"what will you check next time?"** The student's rule is shown on the finish card. The struggle meter (help ladder) is hidden from the student, because a visible meter makes a stuck kid feel watched. Mentors see it with `?mentor=1`, and the Didi card still lists every signal (rapid guessing, skimmed hints).
+
+**Unfinished working.** If every step is right but the student stopped before the answer (or uploaded only the question), the tutor doesn't call it done. It says "every step so far is right, what's the next step?" and SymPy checks each step they add. Hints come in two levels, picked from the shape of their last line: the **goal** ("get x alone", "make it two brackets multiplied together"), then the **method** ("divide both sides by the number in front of x", "find two numbers that multiply to 6 and add up to −5"). Never the next line itself.
 
 **Redo, then prove it.** If finding and fixing the mistake took a lot of help (wrong tries plus hints ≥ 3), the tutor asks the student to write the *whole* solution again on paper and upload a photo with **📷 Upload** in the chat (or type it). The new attempt is checked from scratch: all correct → twin problem; another slip → back to finding it.
 
@@ -111,7 +113,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 
 | Decision | Alternative rejected | Evidence / reason |
 |---|---|---|
-| SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (166 tests); LLMs over-correct and can be argued with |
+| SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (170 tests); LLMs over-correct and can be argued with |
 | Student finds the line in the chat, with slow hints | Tutor highlights the wrong line; a table of Test buttons | Finding it yourself is the learning. A table of buttons confused younger students, so the chat gives one hint at a time, topic first |
 | Student explains the mistake in words, no line numbers | Student taps a line number | Saying *what* is wrong is the real understanding, and counting lines in a long problem is hard. The kind of slip and any fix are checked against SymPy; Gemini only extracts them from messy text, and a fix it invents is ignored |
 | Sign-slip detector (flip one sign, re-check with SymPy) | Only the 18 named rules | The most common Class 10 slip; gives an exact "look at the sign in front of …" hint even when no named rule matches |
@@ -133,6 +135,8 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 | Help ladder ends in a Didi card | Reveal the answer after N tries | A human mentor gets the context (lines, suspected rule, signals) instead |
 
 ## Limitations
+
+- **Next-step help is two hints deep** (goal, then method). A fuller version would add a tiny question ("which two numbers multiply to 6 and add to −5?"), a fill-in-the-blank step, and method choices after many stuck tries.
 
 - **Scope:** linear and quadratic equations, pairs of linear equations, expanding and simplifying. Word problems (forming the wrong equation), geometry, trigonometry and inequalities are out of scope.
 - **18 misconceptions** are recognised (`data/misconceptions.json`). Others still get the broken line found, but follow a generic "redo this step" path.

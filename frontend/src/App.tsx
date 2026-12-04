@@ -9,6 +9,17 @@ import { StartScreen } from './components/StartScreen'
 import type { Draft, InLine, Lang, Meta, Persona, View } from './types'
 
 
+/** The newest tutor message, if it is a hint: it also pops up as a comic bubble on the photo. */
+function latestHint(v: View): { key: string; text: string } | null {
+  for (let i = v.messages.length - 1; i >= 0; i--) {
+    const m = v.messages[i]
+    if (m.role !== 'tutor') continue
+    const isHint = m.move.startsWith('hint_') || m.move === 'fix_hint' || m.move.startsWith('rung_')
+    return isHint ? { key: `${v.id}-${i}`, text: m.text } : null
+  }
+  return null
+}
+
 export default function App() {
   const [meta, setMeta] = useState<Meta | null>(null)
   const [persona, setPersona] = useState<Persona>('bhai')
@@ -66,7 +77,7 @@ export default function App() {
     setConfirmErrors({})
     setDraft(d)
     const filled = d.lines.filter((l) => l.latex.trim())
-    if (d.source === 'typed' || filled.length < 2) return
+    if (d.source === 'typed' || !filled.length) return
     setStarting(true)
     try {
       const r = await api.parse(filled.map((l) => l.latex))
@@ -112,7 +123,7 @@ export default function App() {
       {view && (
         <main className="tutor-layout">
           <MatchHeader view={view} />
-          <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size} focus={view.focus ?? []} span={view.focus_span ?? null}
+          <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size} focus={view.focus ?? []} span={view.focus_span ?? null} hint={latestHint(view)}
             onEdit={draft ? () => setView(null) : undefined} />
           <ChatPanel view={view} busy={busy} send={send} onRestart={home} />
         </main>

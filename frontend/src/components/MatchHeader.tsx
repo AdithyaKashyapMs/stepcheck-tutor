@@ -7,7 +7,7 @@ const STEPS: [string, string][] = [
 ]
 
 function stepIndex(state: string) {
-  const s = ({ FINISH: 'FIX', HANDOFF: 'LOCATE', WHY: 'EXPLAIN', REFLECT: 'TWIN' } as Record<string, string>)[state] ?? state
+  const s = ({ FINISH: 'FIX', NEXT: 'FIX', HANDOFF: 'LOCATE', WHY: 'EXPLAIN', REFLECT: 'TWIN' } as Record<string, string>)[state] ?? state
   return STEPS.findIndex(([k]) => k === s)
 }
 

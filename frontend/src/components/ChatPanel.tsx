@@ -6,8 +6,8 @@ import { canListen, canSpeak, speak, spokenToMath, useListen } from '../speech'
 import type { Persona, View } from '../types'
 import { DidiCardView } from './DidiCard'
 
-const HINT_STATES = new Set(['LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
-const UPLOAD_STATES = new Set(['CONFIDENCE', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'REDO', 'TWIN', 'DONE'])
+const HINT_STATES = new Set(['NEXT', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
+const UPLOAD_STATES = new Set(['CONFIDENCE', 'NEXT', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'REDO', 'TWIN', 'DONE'])
 
 interface Props {
   view: View

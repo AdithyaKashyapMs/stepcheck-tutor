@@ -708,6 +708,52 @@ TEACHER_HI.update({
     "mcq_fixed": "Sahi. Aapne khud theek kar diya.",
 })
 
+# ---- unfinished working: every step right so far, but no answer yet
+BHAI_EN.update({
+    "next_ask": "Every step so far is right 👍 But you stopped at {last}. What's the next step?",
+    "next_start": "Only the question, no tension. Let's do it one step at a time. What's the first step?",
+    "next_same": "That's the same line again, bro. What comes after it?",
+    "next_wrong": "Hmm, that doesn't follow from {last}. Try that step again.",
+    "next_right": "✓ Right! Keep going, what's next?",
+    "next_done": "You got there yourself, the answer is complete!",
+    "next_goal": "Hint {i}: the goal is to {goal}.",
+    "next_method": "Hint {i}: {how}.",
+    "prompt_NEXT": "Write your next step.",
+})
+BHAI_HI.update({
+    "next_ask": "Ab tak har step sahi hai 👍 Par tu {last} pe ruk gaya. Agla step kya hoga?",
+    "next_start": "Sirf sawaal hai, koi tension nahi. Ek ek step karte hain. Pehla step kya hoga?",
+    "next_same": "Yeh toh wahi line hai bro. Iske baad kya aayega?",
+    "next_wrong": "Hmm, yeh {last} se nahi banta. Woh step phir try kar.",
+    "next_right": "✓ Sahi! Aage badh, ab kya?",
+    "next_done": "Tu khud answer tak pahunch gaya, poora ho gaya!",
+    "next_goal": "Hint {i}: humein {goal} hai.",
+    "next_method": "Hint {i}: {how}.",
+    "prompt_NEXT": "Apna agla step likh.",
+})
+TEACHER_EN.update({
+    "next_ask": "Every step so far is correct. You stopped at {last}. What is the next step?",
+    "next_start": "Only the question so far. Let's solve it one step at a time. What is the first step?",
+    "next_same": "That is the same line. What comes after it?",
+    "next_wrong": "That does not follow from {last}. Try that step again.",
+    "next_right": "✓ Correct. Keep going: what is next?",
+    "next_done": "You reached the answer yourself. The solution is complete.",
+    "next_goal": "Hint {i}: the goal is to {goal}.",
+    "next_method": "Hint {i}: {how}.",
+    "prompt_NEXT": "Write your next step.",
+})
+TEACHER_HI.update({
+    "next_ask": "Ab tak har step sahi hai. Aap {last} pe ruke hain. Agla step kya hoga?",
+    "next_start": "Abhi sirf sawaal hai. Ek ek step karke solve karte hain. Pehla step kya hoga?",
+    "next_same": "Yeh wahi line hai. Iske baad kya aayega?",
+    "next_wrong": "Yeh {last} se nahi banta. Woh step phir try kijiye.",
+    "next_right": "✓ Sahi. Aage badhiye: ab kya?",
+    "next_done": "Aap khud answer tak pahunch gaye. Solution poora hai.",
+    "next_goal": "Hint {i}: humein {goal} hai.",
+    "next_method": "Hint {i}: {how}.",
+    "prompt_NEXT": "Apna agla step likhiye.",
+})
+
 PERSONAS = {
     "bhai": {
         "name": "Bhai",

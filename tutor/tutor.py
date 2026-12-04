@@ -23,10 +23,10 @@ from . import checker, config, explain, guard, llm
 from .rules import chips_for, rule
 from .struggle import Struggle, classify
 
-CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
-    "CONFIRM", "CONFIDENCE", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT", "DONE",
-    "HANDOFF")
-STATES = [CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
+CONFIRM, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
+    "CONFIRM", "CONFIDENCE", "NEXT", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT",
+    "DONE", "HANDOFF")
+STATES = [CONFIRM, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
 KIND_LABEL = {  # kind of slip -> (English, Hinglish) button text
     "sign": ("+ / − sign", "+ / − sign"), "multiply": ("Opening brackets", "Bracket kholna"),
     "square": ("Squaring", "Square karna"), "divide": ("Dividing", "Divide karna"), "fraction": ("Fractions", "Fractions"),
@@ -39,7 +39,7 @@ HINT_GAP = 12        # hints asked faster than this, with no try in between = sk
 REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
 MCQ_AFTER = 3      # wrong guesses at the mistake before switching to tap-to-answer choices (only after many mistakes)
 REFLECT_AFTER = 3  # same bar for "why?" and "what will you check next time?": an easy slip gets no extra turns
-MATH_STATES = (FIX, FINISH, TWIN)
+MATH_STATES = (NEXT, FIX, FINISH, TWIN)
 
 
 @lru_cache(maxsize=1)
@@ -279,8 +279,8 @@ class Session:
         self.lines = [dict(self._line({"latex": texts[i], "box_2d": boxes.get(i, {}).get("box_2d"),
                                        "confidence": boxes.get(i, {}).get("confidence")}, n)) for n, i in enumerate(keep)]
         self.mode = p.get("mode", "auto")
-        if len(self.lines) < 2:
-            self.parse_errors = {0: "Write at least two maths lines: the question and your working."}
+        if not self.lines:
+            self.parse_errors = {0: "Write the question as a maths line."}
             return
         an = checker.analyse(self.texts, self.mode)
         if an.unparsed:
@@ -302,6 +302,10 @@ class Session:
         if an.ok:
             for l in self.lines:
                 l["status"] = "ok"
+            if not self._already_final(self.texts[-1]):   # right so far, but they stopped before the answer
+                self.state = NEXT
+                self._say("next_start" if len(self.lines) == 1 else "next_ask", last=self.texts[-1])
+                return
             self.state = DONE
             self._say("all_correct")
             return
@@ -550,6 +554,9 @@ class Session:
         if not line.ok:
             self._say("off_track", prompt=self._prompt())
             return
+        if self.state == NEXT:
+            self._next_step(text)
+            return
         if self.state == FIX:
             prev = self._prev_text()
             if checker.normalize(text).replace(" ", "") == checker.normalize(prev).replace(" ", ""):
@@ -613,6 +620,85 @@ class Session:
         line = checker.parse_line(text)
         assigns = [checker._assignment(l, r) for l, r in line.eqs] if line.eqs else []
         return bool(assigns) and all(assigns) and checker.check_answer(self.texts[0], text)
+
+    # ------------------------------------------------------------------ unfinished working: one next step at a time
+    def _next_step(self, text: str) -> None:
+        """All steps so far are right but the answer isn't reached. SymPy checks each step the student adds."""
+        last = self.texts[-1]
+        if checker.normalize(text).replace(" ", "") == checker.normalize(last).replace(" ", ""):
+            self._say("next_same")
+            return
+        problem = self.texts[0] if self.analysis.mode == "equation" else None
+        if not checker.verify_fix(last, text, problem):
+            self._say("next_wrong", last=last)
+            if self._note_wrong():
+                return
+            self._bump("wrong")
+            if self.struggle.rung >= 1:
+                self._give_hint()
+            return
+        self.lines.append({**self._line({"latex": text}, len(self.lines)), "status": "ok"})
+        self.hints_used.pop(NEXT, None)                  # fresh hints for the next step
+        if self._already_final(text):
+            self.state = DONE
+            self._say("next_done")
+            self._say("done")
+            return
+        self._say("next_right")
+
+    def _next_hints(self) -> list[tuple[str, dict]]:
+        """Goal first, then the method. Never the next line itself."""
+        last = self.texts[-1]
+        line = checker.parse_line(last)
+        en = self.lang != "hi"
+        if self.analysis.mode == "expression" or line.kind == "expr":
+            goal = "simplify it fully" if en else "isko poora simplify karna"
+            how = ("open every bracket, then add up terms of the same kind (x² with x², x with x, numbers with numbers)" if en
+                   else "har bracket khol, phir ek jaise terms jod (x² ke saath x², x ke saath x, numbers ke saath numbers)")
+            return [("next_goal", {"goal": goal}), ("next_method", {"how": how})]
+        if line.kind == "system" or len(line.eqs) > 1:
+            return [("next_goal", {"goal": "find x and y" if en else "x aur y dono nikalna"}),
+                    ("next_method", {"how": ("make the number in front of one letter the same in both equations, then add or "
+                                             "subtract them so that letter disappears") if en else
+                                     ("ek letter ke aage ka number dono equations mein same kar, phir jod ya ghata taaki "
+                                      "woh letter hat jaaye")})]
+        lhs, rhs = line.eqs[0]
+        expr = sp.expand(lhs - rhs)
+        syms = sorted(expr.free_symbols, key=lambda x: x.name)
+        x = syms[0] if syms else sp.Symbol("x")
+        try:
+            deg = sp.Poly(expr, x).degree()
+        except Exception:  # noqa: BLE001
+            deg = 0
+        if deg == 1:
+            alone_with_number = lhs.free_symbols and not (lhs.is_Add) and rhs.is_number
+            goal = f"get {x} alone on one side" if en else f"{x} ko akela ek side pe laana"
+            if alone_with_number:
+                how = (f"divide both sides by the number in front of {x}" if en
+                       else f"dono sides ko {x} ke aage wale number se divide kar")
+            else:
+                how = ("move the plain numbers to the other side (their sign changes), keep the x terms on one side" if en
+                       else "saare numbers dusri side le ja (sign badal jaata hai), x wale terms ek side rakh")
+            return [("next_goal", {"goal": goal}), ("next_method", {"how": how})]
+        if deg == 2:
+            terms = len(checker._split_top(str(last).split("=")[0]))
+            if lhs.is_Mul and rhs == 0:
+                goal = "find both values of x" if en else "x ki dono values nikalna"
+                how = ("if two brackets multiply to 0, one of them must be 0. Set each bracket = 0 and solve" if en
+                       else "do brackets ka guna 0 hai to koi ek 0 hoga. Har bracket = 0 rakh ke solve kar")
+            elif terms >= 4:
+                goal = "make it two brackets multiplied together" if en else "isko do brackets ka guna banana"
+                how = ("take out what is common from the first two terms, then from the last two" if en
+                       else "pehle do terms se common nikaal, phir aakhri do se")
+            else:
+                p_ = sp.Poly(expr, x)
+                a, b, c = (p_.coeff_monomial(x**2), p_.coeff_monomial(x), p_.coeff_monomial(1))
+                goal = "make it two brackets multiplied together" if en else "isko do brackets ka guna banana"
+                how = (f"split the middle term: find two numbers that multiply to {a * c} and add up to {b}" if en
+                       else f"beech wala term tod: do numbers dhoondh jinka guna {a * c} aur jod {b} ho")
+            return [("next_goal", {"goal": goal}), ("next_method", {"how": how})]
+        return [("next_goal", {"goal": "get closer to the answer" if en else "answer ke paas pahunchna"}),
+                ("next_method", {"how": "do one thing to both sides at a time" if en else "ek baar mein dono sides pe ek hi kaam kar"})]
 
     # ------------------------------------------------------------------ redo the whole solution, upload it
     def _effort(self) -> int:
@@ -872,7 +958,7 @@ class Session:
             self._say("refuse", prompt=self._prompt())
             self._bump("confused")
         elif kind == "confused":
-            if self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None:
+            if self.state == NEXT or (self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None):
                 self._say("confused_hint")
                 self._give_hint()
             else:
@@ -988,6 +1074,8 @@ class Session:
 
     def _hint_list(self) -> list[tuple[str, dict]]:
         s, k = self.state, self.k
+        if s == NEXT:
+            return self._next_hints()
         if k is None:
             return []
         n, prev = k + 1, k
@@ -1073,7 +1161,7 @@ class Session:
         return [round(max(0.0, a - 0.04), 3), round(min(1.0, b + 0.04), 3)]
 
     def _on_hint(self, p: dict) -> None:
-        if self.state not in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
+        if self.state not in (NEXT, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
             self._say("off_track", prompt=self._prompt())
             return
         self._student("💡 Hint please")
@@ -1129,6 +1217,9 @@ class Session:
             return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:
             return {"kind": "conflict", "lhs": self.ce.lhs_text, "rhs": self.ce.rhs_text}
+        if s == NEXT:
+            return {"kind": "math", "label": "Write your next step", "from_line": self.texts[-1],
+                    "placeholder": "Type your next step"}
         if s == FIX:
             return {"kind": "math", "label": "Write the correct step", "from_line": self._prev_text(),
                     "placeholder": "Type the correct step"}

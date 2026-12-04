@@ -556,3 +556,38 @@ def test_typing_still_works_during_mcq():
     _many_mistakes(s)
     _say(s, "the sign is wrong")
     assert s.state == "WHY" and s.mcq is None          # found it by typing; after a struggle, "why?" comes next
+
+
+# ---- unfinished working: right so far, but no answer yet -> one next step at a time
+def test_unfinished_but_correct_is_not_called_done():
+    s = start(["2x + 5 = 13", "2x = 8"], persona="teacher", lang="en")
+    v = s.view()
+    assert v["state"] == "NEXT" and v["messages"][-1]["move"] == "next_ask"
+    assert v["ui"]["kind"] == "math" and v["ui"]["from_line"] == "2x = 8"
+
+
+def test_next_step_hints_goal_then_method_never_the_line():
+    s = start(["2x + 5 = 13", "2x = 8"], persona="teacher", lang="en")
+    v1, v2 = ev(s, "hint"), ev(s, "hint")
+    assert v1["messages"][-1]["move"] == "next_goal" and "x alone" in v1["messages"][-1]["text"]
+    assert v2["messages"][-1]["move"] == "next_method" and "divide" in v2["messages"][-1]["text"]
+    no_leaks(s, v2)
+
+
+def test_next_steps_checked_until_the_answer():
+    s = start(["x^2 - 5x + 6 = 0", "x^2 - 3x - 2x + 6 = 0"])
+    v = ev(s, "submit", text="x(x - 3) + 2(x - 3) = 0")
+    assert v["messages"][-1]["move"] == "next_wrong" and len(v["lines"]) == 2
+    v = ev(s, "submit", text="x(x - 3) - 2(x - 3) = 0")
+    assert v["messages"][-1]["move"] == "next_right" and len(v["lines"]) == 3 and s.hints_used.get("NEXT") is None
+    ev(s, "submit", text="(x - 3)(x - 2) = 0")
+    v = ev(s, "submit", text="x = 3 or x = 2")
+    assert v["state"] == "DONE" and any(m["move"] == "next_done" for m in v["messages"])
+
+
+def test_only_the_question_starts_step_by_step():
+    s = start(["x^2 - 5x + 6 = 0"], persona="teacher", lang="en")
+    assert s.state == "NEXT" and s.messages[-1].move == "next_start"
+    v = ev(s, "hint")
+    v = ev(s, "hint")
+    assert "multiply to 6 and add up to -5" in v["messages"][-1]["text"]
