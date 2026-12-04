@@ -28,7 +28,7 @@ export type UI =
   | { kind: 'chips'; chips: { id: string; label: string }[] }
   | { kind: 'explain' }
   | { kind: 'conflict'; lhs: string; rhs: string }
-  | { kind: 'math'; label: string; placeholder: string; from_line?: string; from_no?: number; problem?: string }
+  | { kind: 'math'; label: string; placeholder: string; from_line?: string; from_no?: number; problem?: string; skip?: boolean }
   | { kind: 'handoff' }
   | { kind: 'redo' }
   | { kind: 'why' }

@@ -592,3 +592,35 @@ def test_only_the_question_starts_step_by_step():
     v = ev(s, "hint")
     v = ev(s, "hint")
     assert "multiply to 6 and add up to -5" in v["messages"][-1]["text"]
+
+
+# ---- a step the photo reader couldn't read: asked about in the chat, never a check screen
+def _photo_with_bad_line():
+    from tutor.tutor import new_session as _new
+    L = ["x^2 - 5x + 6 = 0", "(x + 2)(x + 3 = 0", "x = -2 or x = -3"]
+    s = _new(lines=[{"latex": t, "box_2d": [100 * i + 100, 0, 100 * i + 150, 500]} for i, t in enumerate(L)],
+             persona="teacher", lang="en", source="photo")
+    return s, s.handle({"type": "confirm", "payload": {"lines": L}})
+
+
+def test_unreadable_photo_line_is_asked_in_chat_and_circled():
+    s, v = _photo_with_bad_line()
+    assert v["state"] == "READ" and not v["parse_errors"] and v["focus"] == [1]
+    assert v["messages"][-1]["move"] == "read_unclear" and "(x + 2)(x + 3 = 0" in v["messages"][-1]["text"]
+    v = _say(s, "(x + 2)(x + 3 = 0")
+    assert v["messages"][-1]["move"] == "read_still" and "bracket" in v["messages"][-1]["text"]
+    v = s.handle({"type": "submit", "payload": {"text": "(x + 2)(x + 3) = 0"}})
+    assert v["state"] == "CONFIDENCE" and v["lines"][1]["text"] == "(x + 2)(x + 3) = 0" and v["focus"] == []
+    no_leaks(s, v)
+
+
+def test_unreadable_photo_line_can_be_skipped():
+    s, v = _photo_with_bad_line()
+    v = s.handle({"type": "skip"})
+    assert v["state"] == "CONFIDENCE" and len(v["lines"]) == 2
+
+
+def test_typed_input_still_shows_errors_on_its_own_screen():
+    s = new_session(lines=[{"latex": t} for t in ["x^2 - 5x + 6 = 0", "(x + 2)(x + 3 = 0"]])
+    v = s.handle({"type": "confirm", "payload": {}})
+    assert v["state"] == "CONFIRM" and v["parse_errors"]

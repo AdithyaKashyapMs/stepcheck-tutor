@@ -13,7 +13,7 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 ## Approach
 
 <!-- TODO: add the source for the 42–66% figure before submitting -->
-**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. When a line can't be read as maths, a check screen asks the student to fix just that line. Words-only lines like "Q2. Solve by factorisation:" or "Sol:" are skipped, not flagged.
+**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. There is no check screen: when a step can't be read as maths, the tutor circles it on the photo and asks in the chat ("type it exactly as you wrote it, mistakes and all", or Skip). Words-only lines, labels and marks ("Q2. Solve by factorisation:", "Sol:", "A.T.Q.", "[5]") are skipped, not flagged.
 
 **Find it yourself, with slow hints.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Everything happens in the chat: the student says, in their own words, what they think the mistake is ("the sign in front of 2 is wrong", "bracket ka sign ulta ho gaya"). There are no line numbers to count: the tutor quotes the student's own steps and circles the area on the photo. `explain.py` reads the kind of slip (sign, bracket, square… in English or Hinglish), the piece they point at, and any corrected step. These are checked against what SymPy found. Gemini is used only to pull those three things out of messy text, never to judge. A corrected line counts only if the student typed it, and SymPy verifies it. Each **💡 Hint** press gives one more, narrower hint, so the student does the thinking. The pen circle on the photo shrinks with each hint, from all the working down to the wrong piece itself:
 1. the topic ("the mistake is about + and − signs");
@@ -49,7 +49,7 @@ Right after the student finds the mistake, the tutor asks **"why is it wrong?"**
 
 | Seekho requirement | Where it is met |
 |---|---|
-| Reads handwritten attempt | `tutor/vision.py` returns each line exactly as written (prompt forbids correcting); `ConfirmScreen` opens only when a line can't be read (plain-language reason) or via **Edit lines**; words-only lines are skipped |
+| Reads handwritten attempt | `tutor/vision.py` returns each line exactly as written (prompt forbids correcting); an unreadable step is circled and asked about in the chat (no check screen); **Edit lines** fixes any misread; words-only lines, labels and marks are skipped |
 | Finds the wrong step | `tutor/checker.py`: SymPy compares line *k* with *k+1*; the student finds it in the chat, helped by slow hints (topic → own answer doesn't fit → region → line pair → exact spot) |
 | Guides, never gives the answer | `tutor/tutor.py` fixed state machine; `tutor/guard.py` blocks leaks + blame on every message |
 | Student 1 gets it quickly | finds the red line on the first try, fixes it, solves a twin problem |
@@ -113,7 +113,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 
 | Decision | Alternative rejected | Evidence / reason |
 |---|---|---|
-| SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (170 tests); LLMs over-correct and can be argued with |
+| SymPy is the only judge of correctness | Ask the LLM whether a step is right | Deterministic and testable (190 tests); LLMs over-correct and can be argued with |
 | Student finds the line in the chat, with slow hints | Tutor highlights the wrong line; a table of Test buttons | Finding it yourself is the learning. A table of buttons confused younger students, so the chat gives one hint at a time, topic first |
 | Student explains the mistake in words, no line numbers | Student taps a line number | Saying *what* is wrong is the real understanding, and counting lines in a long problem is hard. The kind of slip and any fix are checked against SymPy; Gemini only extracts them from messy text, and a fix it invents is ignored |
 | Sign-slip detector (flip one sign, re-check with SymPy) | Only the 18 named rules | The most common Class 10 slip; gives an exact "look at the sign in front of …" hint even when no named rule matches |
@@ -124,7 +124,7 @@ The vision rows come from `python eval/run_eval.py --vision`. The sample pages a
 | Detect buggy rules on the student's text | Rewrite SymPy trees | SymPy auto-distributes `-(x+3)` and reorders terms; counterexamples must use the student's own order (`(2+3)^2 = 25` vs `2^2 + 3^2 = 13`) |
 | Counterexample probes avoid the true answer's values | Any small number | A probe of x = 3 for a problem whose answer is 3 would be a hint |
 | Twin answers solved by SymPy at runtime | Store answers in JSON | Nothing to leak or mistype in the data files |
-| Check screen only when a line can't be read | Always make the student confirm every line | Real photos include "Q2.", "Sol:", "Ans: ..."; forcing a confirm on clean pages added a step with nothing to do. Misreads stay fixable with **Edit lines** |
+| Unreadable step asked about in the chat, no check screen | A screen listing every line with red errors | Real photos are full of notes ("Ans 33.", "A.T.Q.", "[5]"); a red error list for those confused students. Now notes are skipped, and a real misread is circled and asked about in one chat message |
 | Redo the whole solution after a hard fix | Move straight to the twin | Fixing one line with help is not the same as owning the method; a fresh, complete attempt shows it stuck |
 | Browser Web Speech API for voice | Server speech-to-text (Gemini/Whisper) | Works with no key and no upload of audio; Indian-English recognition handles Hinglish in Latin script |
 | Different responses for guessing and skimming hints | Same "here's another hint" for every stuck student | A guesser isn't reading hints, so more hints don't help. One small task breaks the loop |

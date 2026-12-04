@@ -23,10 +23,10 @@ from . import checker, config, explain, guard, llm
 from .rules import chips_for, rule
 from .struggle import Struggle, classify
 
-CONFIRM, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
-    "CONFIRM", "CONFIDENCE", "NEXT", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT",
+CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
+    "CONFIRM", "READ", "CONFIDENCE", "NEXT", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT",
     "DONE", "HANDOFF")
-STATES = [CONFIRM, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
+STATES = [CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
 KIND_LABEL = {  # kind of slip -> (English, Hinglish) button text
     "sign": ("+ / − sign", "+ / − sign"), "multiply": ("Opening brackets", "Bracket kholna"),
     "square": ("Squaring", "Square karna"), "divide": ("Dividing", "Divide karna"), "fraction": ("Fractions", "Fractions"),
@@ -119,7 +119,8 @@ class Session:
         self.tried_since_hint = True
         self.hint_mash = 0
         self.why_next: Optional[str] = None
-        self.mcq: Optional[dict] = None   # tap-to-answer questions for a student who is stuck finding the mistake
+        self.mcq: Optional[dict] = None
+        self.unread: Optional[int] = None   # index of a line the photo reader couldn't read   # tap-to-answer questions for a student who is stuck finding the mistake
         self.why_pushed = False
         self.takeaway: Optional[str] = None
         self.redo_done = False
@@ -280,15 +281,52 @@ class Session:
             self.parse_errors = {0: "Write the question as a maths line."}
             return
         an = checker.analyse(self.texts, self.mode)
-        if an.unparsed:
+        if an.unparsed and self.source == "typed":
             self.parse_errors = {keep[i]: an.lines[i].error for i in an.unparsed}  # index on the page, notes included
             return
         self.parse_errors = {}
+        if an.unparsed:          # photo: no check screen; ask about the one unclear line right here in the chat
+            self.state = READ
+            self._ask_unread(an.unparsed[0], first=True)
+            return
+        self._start_checking(an)
+
+    def _start_checking(self, an) -> None:
+        self.focus, self.focus_span = [], None
         self.analysis, self.diag = an, an.diagnosis
         self.mode = an.mode
-        self._student("These are my lines ✔")
         self.state = CONFIDENCE
         self._say("greet_confidence", n_lines=len(self.lines))
+
+    # ------------------------------------------------------------------ a line the photo reader couldn't read: ask in chat
+    def _ask_unread(self, i: int, first: bool = False) -> None:
+        self.unread = i
+        self.focus, self.focus_span = [i], None       # circled on the photo
+        self._say("read_unclear" if first else "read_next", line=self.texts[i])
+
+    def _read_line(self, text: str) -> None:
+        self._student(text)
+        line = checker.parse_line(text)
+        if line.kind == "unparsed":
+            self._say("read_still", why=line.error or "")
+            return
+        if line.kind == "text":
+            self.lines.pop(self.unread)
+        else:
+            self.lines[self.unread]["latex"] = text
+            self._say("read_ok")
+        self._after_read()
+
+    def _after_read(self) -> None:
+        if not self.lines:
+            self._say("read_nothing")
+            self.state = CONFIRM
+            return
+        an = checker.analyse(self.texts, self.mode)
+        if an.unparsed:
+            self._ask_unread(an.unparsed[0])
+            return
+        self._start_checking(an)
 
     def _on_confidence(self, p: dict) -> None:
         if self.state != CONFIDENCE:
@@ -541,6 +579,9 @@ class Session:
     def _on_submit(self, p: dict) -> None:
         text = str(p.get("text", "")).strip()
         if not text:
+            return
+        if self.state == READ:
+            self._read_line(text)
             return
         if self.state not in MATH_STATES or self.pending:
             self._on_say({"text": text})
@@ -915,6 +956,11 @@ class Session:
         self._say("done")
 
     def _on_skip(self, p: dict) -> None:
+        if self.state == READ and self.unread is not None:
+            self._student("Skip this line")
+            self.lines.pop(self.unread)
+            self._after_read()
+            return
         if self.state == WHY:
             self._student("Skip")
             self._say("why_skip")
@@ -933,6 +979,9 @@ class Session:
     def _on_say(self, p: dict) -> None:
         text = str(p.get("text", "")).strip()
         if not text:
+            return
+        if self.state == READ:
+            self._read_line(text)
             return
         if self.pending and self._answer_pending(text):
             return
@@ -1214,6 +1263,9 @@ class Session:
             return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:
             return {"kind": "conflict", "lhs": self.ce.lhs_text, "rhs": self.ce.rhs_text}
+        if s == READ:
+            return {"kind": "math", "label": "Type this step exactly as you wrote it", "placeholder": "Type the circled step",
+                    "skip": True}
         if s == NEXT:
             return {"kind": "math", "label": "Write your next step", "from_line": self.texts[-1],
                     "placeholder": "Type your next step"}

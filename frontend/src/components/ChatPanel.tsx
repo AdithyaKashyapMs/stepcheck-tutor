@@ -277,6 +277,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
             <Mic math onText={setText} />
             <button className="primary" disabled={busy || !text.trim()}>Check</button>
           </div>
+          {ui.skip && <button type="button" className="link" disabled={busy} onClick={() => send('skip')}>Skip this line (not maths)</button>}
           <div className="live">{text.trim() ? <Tex text={text} /> : <span className="muted">{ui.label}</span>}</div>
         </form>
       )}

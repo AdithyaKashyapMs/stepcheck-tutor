@@ -71,8 +71,7 @@ export default function App() {
     }
   }
 
-  // Photo or sample: if every line reads cleanly, skip the check screen and start tutoring.
-  // The check screen only appears when a line needs fixing (or the student is typing).
+  // Photo or sample: start tutoring straight away. If a step can't be read, the tutor circles it and asks in the chat.
   async function openDraft(d: Draft) {
     setConfirmErrors({})
     setDraft(d)
@@ -80,10 +79,7 @@ export default function App() {
     if (d.source === 'typed' || !filled.length) return
     setStarting(true)
     try {
-      const r = await api.parse(filled.map((l) => l.latex))
-      if (r.lines.every((c) => c.ok || c.kind === 'text')) await confirm(filled, 'auto', d)
-    } catch {
-      /* stay on the check screen */
+      await confirm(filled, 'auto', d)   // never a check screen for photos: an unreadable step is asked about in the chat
     } finally {
       setStarting(false)
     }

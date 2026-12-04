@@ -754,6 +754,40 @@ TEACHER_HI.update({
     "prompt_NEXT": "Apna agla step likhiye.",
 })
 
+# ---- a step the photo reader couldn't read: asked in the chat, no check screen
+BHAI_EN.update({
+    "read_unclear": "Got your page! One step I couldn't read properly, I've circled it: {line}. Type it exactly as you wrote it, mistakes and all. Not maths? Tap Skip.",
+    "read_next": "One more I couldn't read, circled: {line}. Type it as you wrote it, or tap Skip.",
+    "read_still": "Still can't read that one, bro: {why}. Try typing it once more.",
+    "read_ok": "Got it, thanks!",
+    "read_nothing": "I couldn't find any maths on that page. Try another photo, or type your steps.",
+    "prompt_READ": "Type the circled step as you wrote it.",
+})
+BHAI_HI.update({
+    "read_unclear": "Page mil gaya! Ek step theek se padh nahi paaya, circle kar diya hai: {line}. Jaisa likha tha waisa hi type kar, galti ke saath. Maths nahi hai? Skip daba.",
+    "read_next": "Ek aur padh nahi paaya, circle kiya hai: {line}. Jaisa likha waisa type kar, ya Skip daba.",
+    "read_still": "Abhi bhi nahi padh paaya bro: {why}. Ek baar aur type kar.",
+    "read_ok": "Mil gaya, thanks!",
+    "read_nothing": "Is page pe koi maths nahi mila. Doosri photo try kar, ya steps type kar.",
+    "prompt_READ": "Circle wala step jaisa likha waisa type kar.",
+})
+TEACHER_EN.update({
+    "read_unclear": "I have your page. I could not read one step clearly, it is circled: {line}. Type it exactly as you wrote it, including any mistakes. If it is not maths, tap Skip.",
+    "read_next": "One more step I could not read, circled: {line}. Type it as you wrote it, or tap Skip.",
+    "read_still": "I still cannot read that: {why}. Please type it once more.",
+    "read_ok": "Thank you.",
+    "read_nothing": "I could not find any maths on that page. Try another photo, or type your steps.",
+    "prompt_READ": "Type the circled step as you wrote it.",
+})
+TEACHER_HI.update({
+    "read_unclear": "Aapka page mil gaya. Ek step saaf nahi padh paaya, circle kiya hai: {line}. Jaisa likha tha waisa hi type kijiye, galti ke saath. Maths nahi hai to Skip dabaiye.",
+    "read_next": "Ek aur step nahi padh paaya, circle kiya hai: {line}. Jaisa likha waisa type kijiye, ya Skip dabaiye.",
+    "read_still": "Abhi bhi nahi padh paaya: {why}. Ek baar aur type kijiye.",
+    "read_ok": "Dhanyavaad.",
+    "read_nothing": "Is page pe koi maths nahi mila. Doosri photo try kijiye, ya steps type kijiye.",
+    "prompt_READ": "Circle wala step jaisa likha waisa type kijiye.",
+})
+
 PERSONAS = {
     "bhai": {
         "name": "Bhai",
