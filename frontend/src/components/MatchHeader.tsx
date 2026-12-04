@@ -2,12 +2,12 @@ import { Tex } from '../math'
 import type { Persona, Struggle, View } from '../types'
 
 const STEPS: [string, string][] = [
-  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['EXPLAIN', 'Why?'], ['CONFLICT', 'Test the rule'],
+  ['CONFIDENCE', 'Confidence'], ['LOCATE', 'Find the mistake'], ['WHY', 'Why?'], ['CONFLICT', 'Test the rule'],
   ['FIX', 'Fix'], ['REDO', 'Redo'], ['TWIN', 'Twin'], ['DONE', 'Done'],
 ]
 
 function stepIndex(state: string) {
-  const s = ({ READ: 'CONFIDENCE', FINISH: 'FIX', NEXT: 'FIX', HANDOFF: 'LOCATE', WHY: 'EXPLAIN', REFLECT: 'TWIN' } as Record<string, string>)[state] ?? state
+  const s = ({ READ: 'CONFIDENCE', FINISH: 'FIX', NEXT: 'FIX', HANDOFF: 'LOCATE', REFLECT: 'TWIN' } as Record<string, string>)[state] ?? state
   return STEPS.findIndex(([k]) => k === s)
 }
 

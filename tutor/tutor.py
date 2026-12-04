@@ -1,7 +1,9 @@
 """tutor.py — the fixed sequence of tutor steps. One state at a time, never a free chat.
 
-CONFIRM -> CONFIDENCE -> LOCATE (Truth Thread) -> EXPLAIN -> CONFLICT -> FIX -> FINISH -> TWIN -> DONE
-                                         any state --(struggle ladder, rung 5)--> HANDOFF (Didi card)
+CONFIRM -> (READ) -> CONFIDENCE -> (NEXT) -> LOCATE -> (WHY) -> CONFLICT -> FIX -> FINISH -> (REDO) -> TWIN
+         -> (REFLECT) -> DONE;   any state --(struggle ladder, rung 5)--> HANDOFF (Didi card)
+LOCATE: the student says what the mistake is in their own words; slow hints, a shrinking circle, MCQs after
+3 wrong guesses. Steps in brackets only happen when needed (unreadable line, unfinished working, a hard find).
 
 The tutor decides the move and its slots. llm.py words it. guard.py checks it.
 The true answer and the corrected line never leave this object (see `view()`).
@@ -20,13 +22,13 @@ from typing import Optional
 import sympy as sp
 
 from . import checker, config, explain, guard, llm
-from .rules import chips_for, rule
+from .rules import rule
 from .struggle import Struggle, classify
 
-CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
-    "CONFIRM", "READ", "CONFIDENCE", "NEXT", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT",
+CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF = (
+    "CONFIRM", "READ", "CONFIDENCE", "NEXT", "LOCATE", "WHY", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT",
     "DONE", "HANDOFF")
-STATES = [CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
+STATES = [CONFIRM, READ, CONFIDENCE, NEXT, LOCATE, WHY, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
 KIND_LABEL = {  # kind of slip -> (English, Hinglish) button text
     "sign": ("+ / − sign", "+ / − sign"), "multiply": ("Opening brackets", "Bracket kholna"),
     "square": ("Squaring", "Square karna"), "divide": ("Dividing", "Divide karna"), "fraction": ("Fractions", "Fractions"),
@@ -102,8 +104,6 @@ class Session:
         self.diag: Optional[checker.Diagnosis] = None
         self.ce: Optional[checker.Counterexample] = None
         self.confident: Optional[bool] = None
-        self.tested: dict = {}            # line index -> {"status", "lhs", "rhs"}
-        self.thread_hint_given = False
         self.hints_used: dict = {}        # state -> how many hints given in that step (slow, one at a time)
         self.got_line = False             # student's explanation: named the right line ...
         self.got_what = False             # ... and the right kind of slip
@@ -126,9 +126,7 @@ class Session:
         self.redo_done = False
         self.focus: list = []             # line indices circled on the photo; shrinks with every hint
         self.focus_span: Optional[list] = None   # [start, end] fraction of the one focused line: the exact piece
-        self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
-        self.rule_tries = 0
         self.fix_line: Optional[str] = None
         self.attempts: list = []          # the student's own attempts (for the Didi card)
         self.twin: Optional[str] = None
@@ -257,7 +255,7 @@ class Session:
         etype = event.get("type", "")
         p = event.get("payload", {}) or {}
         self.last_activity = time.time()
-        if etype in ("say", "submit", "conflict_answer", "pick_line", "pick_rule", "new_attempt"):
+        if etype in ("say", "submit", "conflict_answer", "mcq", "new_attempt"):
             self.tried_since_hint = True
         fn = getattr(self, f"_on_{etype}", None)
         if fn is None:
@@ -347,7 +345,6 @@ class Session:
         self.state = LOCATE
         if an.mode == "expression":
             pt, _, vals = checker.expression_probe(an.lines)
-            self._probe = (pt, vals)
             xs = ", ".join(f"{s} = {v}" for s, v in pt.items())
             self._say("locate_expr", x=xs)
             return
@@ -374,67 +371,6 @@ class Session:
             parts.append(" or ".join(f"{s} = {v}" for v in vals))
         return ", ".join(parts)
 
-    def _on_test_line(self, p: dict) -> None:
-        if self.state != LOCATE:
-            self._say("off_track", prompt=self._prompt())
-            return
-        i = int(p.get("index", -1))
-        if not 0 <= i < len(self.lines):
-            return
-        self._student(f"Test line {i + 1}")
-        an = self.analysis
-        if an.mode == "expression":
-            pt, vals = getattr(self, "_probe", ({}, []))
-            if i >= len(vals) or vals[i] is None or vals[0] is None:
-                self._say("thread_unknown", n=i + 1)
-                return
-            same = checker._close(vals[i], vals[0])
-            self.tested[i] = {"status": "fits" if same else "misses", "lhs": _num_text(vals[i]), "rhs": _num_text(vals[0])}
-            self.lines[i]["status"] = self.tested[i]["status"]
-            self._say("thread_expr_fits" if same else "thread_expr_misses", n=i + 1,
-                      value=_num_text(vals[i]), first=_num_text(vals[0]))
-        else:
-            pr = checker.thread_status(an.lines[i], an.student_answer)
-            if pr.holds is None:
-                self._say("thread_unknown", n=i + 1)
-                return
-            st = "fits" if pr.holds else "misses"
-            self.tested[i] = {"status": st, "lhs": _num_text(pr.lhs), "rhs": _num_text(pr.rhs)}
-            self.lines[i]["status"] = st
-            self._say("thread_fits" if pr.holds else "thread_misses", n=i + 1, lhs=_num_text(pr.lhs), rhs=_num_text(pr.rhs))
-        statuses = {v["status"] for v in self.tested.values()}
-        if not self.thread_hint_given and {"fits", "misses"} <= statuses:
-            self.thread_hint_given = True
-            self._say("thread_next")
-
-    def _on_pick_line(self, p: dict) -> None:
-        if self.state != LOCATE:
-            self._say("off_track", prompt=self._prompt())
-            return
-        i = int(p.get("index", -1))
-        if not 0 <= i < len(self.lines):
-            return
-        self._student(f"I think it's line {i + 1}")
-        self.pick_tries += 1
-        k = self.k
-        if i == k:
-            self.found_first_try = self.pick_tries == 1
-            self.focus, self.focus_span = [], None
-            for j, l in enumerate(self.lines):
-                l["status"] = "ok" if j < k else ("broken" if j == k else "after")
-            self._say("pick_right", n=k + 1, prev=k)
-            if self.diag and self.diag.rule_id != "unknown":
-                self.state = EXPLAIN
-                self._say("explain_ask", n=k + 1, prev=k)
-            else:
-                self._enter_fix()
-            return
-        self._say("pick_too_early" if i < k else "pick_too_late", n=i + 1)
-        self._bump("wrong")
-        if self.state == LOCATE and self.struggle.rung >= 1:
-            self._give_hint()
-
-    # ------------------------------------------------------------------ the student explains the mistake
     def _mark_found(self) -> None:
         k = self.k
         self.focus, self.focus_span = [], None
@@ -499,30 +435,6 @@ class Session:
             self._say("explain_part_only")
         else:
             self._say("explain_unclear")
-
-    def _on_pick_rule(self, p: dict) -> None:
-        if self.state != EXPLAIN:
-            self._say("off_track", prompt=self._prompt())
-            return
-        rid = p.get("rule_id", "")
-        self._student(rule(rid)["chip"])
-        self.rule_tries += 1
-        if rid == self.diag.rule_id:
-            self._say("explain_match")
-            self._enter_conflict()
-            return
-        if rid == "unknown":
-            self._bump("confused")
-        else:
-            self._bump("wrong")
-        if self.state != EXPLAIN:
-            return
-        if self.diag.node_text and self.diag.buggy_text:
-            self._say("explain_other", n=self.k + 1, node=self.diag.node_text, buggy=self.diag.buggy_text)
-        else:
-            self._say("explain_other_generic", n=self.k + 1, prev=self.k)
-        if self.rule_tries >= 2:  # don't loop forever on chips: test the rule they actually used
-            self._enter_conflict()
 
     def _enter_conflict(self) -> None:
         avoid = self.analysis.true_solutions.values() if self.analysis.true_solutions.kind == "finite" else []
@@ -753,9 +665,9 @@ class Session:
 
     def _reset_attempt(self) -> None:
         self.analysis = self.diag = self.ce = None
-        self.hints_used, self.focus, self.tested, self.focus_span = {}, [], {}, None
+        self.hints_used, self.focus, self.focus_span = {}, [], None
         self.got_line = self.got_what = False
-        self.wrong_tries = self.pick_tries = self.rule_tries = 0
+        self.wrong_tries = 0
         self.fix_line = None
         self.found_first_try = None
         self.struggle.score = 0
@@ -1004,7 +916,7 @@ class Session:
             self._say("refuse", prompt=self._prompt())
             self._bump("confused")
         elif kind == "confused":
-            if self.state == NEXT or (self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None):
+            if self.state == NEXT or (self.state in (LOCATE, CONFLICT, FIX, FINISH, TWIN) and self.k is not None):
                 self._say("confused_hint")
                 self._give_hint()
             else:
@@ -1138,10 +1050,6 @@ class Session:
                 out.append(("hint_region", {}))
             out.append(("hint_pair", {"from_line": from_line, "step": step}))
             out.append(self._detail_hint())
-        elif s == EXPLAIN:
-            out.append(("hint_explain_topic", {"topic": topic, "prev": prev, "n": n}))
-            if self.diag and self.diag.node_text and self.diag.buggy_text:
-                out.append(("hint_node", {"node": self.diag.node_text, "buggy": self.diag.buggy_text, "n": n}))
         elif s == CONFLICT:
             out += [("hint_conflict_small", {}), ("hint_conflict_next", {})]
         elif s == FIX:
@@ -1208,7 +1116,7 @@ class Session:
         return [round(max(0.0, a - 0.04), 3), round(min(1.0, b + 0.04), 3)]
 
     def _on_hint(self, p: dict) -> None:
-        if self.state not in (NEXT, LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
+        if self.state not in (NEXT, LOCATE, CONFLICT, FIX, FINISH, TWIN):
             self._say("off_track", prompt=self._prompt())
             return
         self._student("💡 Hint please")
@@ -1226,7 +1134,7 @@ class Session:
         r = self._rule()
         found = self.found_first_try is not None
         stuck = {
-            LOCATE: "finding which line broke", EXPLAIN: "naming the rule they used",
+            LOCATE: "finding the mistake", WHY: "saying why it was wrong",
             CONFLICT: "checking the rule with numbers", FIX: "rewriting the broken line", REDO: "redoing the whole solution",
             FINISH: "finishing from the fixed line", TWIN: "the twin problem",
         }.get(self.prev_state or self.state, "getting started")
@@ -1260,8 +1168,6 @@ class Session:
             return {"kind": "chips", "chips": [{"id": "sure", "label": "Sure"}, {"id": "unsure", "label": "Not sure"}]}
         if s == LOCATE:
             return self._mcq_ui() if self.mcq else {"kind": "explain"}
-        if s == EXPLAIN:
-            return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:
             return {"kind": "conflict", "lhs": self.ce.lhs_text, "rhs": self.ce.rhs_text}
         if s == READ:
@@ -1304,8 +1210,8 @@ class Session:
             "image_id": self.image_id,
             "image_size": list(self.image_size) if self.image_size else None,
             "lines": [{"id": l["id"], "text": l["latex"], "box_2d": l["box_2d"], "confidence": l["confidence"],
-                       "status": l["status"], "fixed_text": l.get("fixed_text"),
-                       "test": self.tested.get(i)} for i, l in enumerate(self.lines)],
+                       "status": l["status"], "fixed_text": l.get("fixed_text")}
+                      for l in self.lines],
             "parse_errors": {str(k): v for k, v in self.parse_errors.items()},
             "messages": [{"role": m.role, "text": m.text, "move": m.move, "source": m.source} for m in self.messages],
             "ui": self._ui(),

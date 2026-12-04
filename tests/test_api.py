@@ -30,8 +30,8 @@ def test_sample_session_flow_and_overlay():
 
     ev("confirm", lines=[l["latex"] for l in s["lines"]])
     ev("confidence", sure=True)
-    v = ev("pick_line", index=1)
-    assert v["state"] == "EXPLAIN"
+    v = ev("say", text="the signs in the brackets are wrong")
+    assert v["state"] == "CONFLICT"
     blob = json.dumps(v)
     assert "(x - 2)(x - 3)" not in blob and "(x - 3)(x - 2)" not in blob
     png = client.get(f"/api/sessions/{sid}/overlay.png")

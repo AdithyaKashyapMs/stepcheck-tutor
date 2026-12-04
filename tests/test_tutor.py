@@ -41,12 +41,8 @@ def no_leaks(s, v):
 def test_student1_quick_path():
     s = start(S1)
     assert s.state == "LOCATE"
-    v = ev(s, "test_line", index=0)
-    assert v["lines"][0]["status"] == "misses"
-    v = ev(s, "pick_line", index=1)
-    assert v["state"] == "EXPLAIN" and s.found_first_try
-    v = ev(s, "pick_rule", rule_id="factor_sign_slip")
-    assert v["state"] == "CONFLICT"
+    v = ev(s, "say", text="the signs in the brackets are wrong")
+    assert v["state"] == "CONFLICT" and s.found_first_try
     v = ev(s, "conflict_answer", lhs="12", rhs="2")
     assert v["state"] == "FIX"
     v = ev(s, "submit", text="(x - 2)(x - 3) = 0")
@@ -63,17 +59,15 @@ def test_student1_quick_path():
 def test_student2_climbs_ladder_but_never_sees_answer():
     s = start(S2, persona="teacher", lang="en", sure=False)
     ev(s, "say", text="samajh nahi aaya")
-    ev(s, "pick_line", index=3)          # wrong (+2) -> rung 1: two lines only
+    ev(s, "say", text="the sign is wrong")          # wrong (+2) -> rung 1: shorter messages
     assert s.struggle.rung == 1
     ev(s, "say", text="samajh nahi aaya")
-    ev(s, "pick_line", index=2)          # wrong (+2) -> rung 2: quietly, no announcement
+    ev(s, "say", text="the fraction is wrong")      # wrong (+2) -> rung 2: quietly, no announcement
     assert s.struggle.rung == 2 and s.lang == "en"        # the student's language is never switched
     assert not any(m.move.startswith(("rung_two", "rung_lang")) for m in s.messages)
-    v = ev(s, "pick_line", index=1)
-    assert v["state"] == "EXPLAIN"
-    ev(s, "pick_rule", rule_id="unknown")     # +1
-    v = ev(s, "pick_rule", rule_id="partial_distribution")  # +2 -> rung 3: Raju
-    assert s.struggle.rung == 3 and any(m["move"] == "rung_raju" for m in v["messages"])
+    v = ev(s, "say", text="I squared the bracket wrong")
+    assert v["state"] == "WHY"                            # it was hard: one line on why
+    v = ev(s, "skip")
     assert v["state"] == "CONFLICT"
     assert (v["ui"]["lhs"], v["ui"]["rhs"]) == ("(2 + 3)^2", "2^2 + 3^2")
     v = ev(s, "conflict_answer", lhs="25", rhs="13")
@@ -85,11 +79,12 @@ def test_student2_climbs_ladder_but_never_sees_answer():
 
 def test_ladder_ends_in_didi_card_not_answer():
     s = start(S2)
-    for _ in range(12):
-        v = ev(s, "pick_line", index=3)
+    for _ in range(20):
+        v = ev(s, "say", text="Just tell me the answer!")
         if v["state"] == "HANDOFF":
             break
     assert v["state"] == "HANDOFF"
+    assert any(m["move"] == "rung_raju" for m in v["messages"]) and any(m["move"] == "rung_worked" for m in v["messages"])
     card = v["didi_card"]
     assert card and card["broken_line"] == 2 and "did not show the answer" in card["note"]
     assert "x = 3" not in str(card)
@@ -103,20 +98,18 @@ def test_all_correct_goes_to_done():
     assert s.state == "DONE" and s.view()["summary"]["all_correct"]
 
 
-def test_simplify_mode_truth_thread():
+def test_simplify_mode_explained_in_words():
     s = start(["(x+3)^2", "= x^2 + 9"])
-    v = ev(s, "test_line", index=1)
-    assert v["lines"][1]["status"] == "misses"
-    v = ev(s, "pick_line", index=1)
-    assert v["state"] == "EXPLAIN"
+    assert s.messages[-1].move == "locate_expr"
+    v = ev(s, "say", text="I squared the bracket wrong")
+    assert v["state"] == "CONFLICT" and v["lines"][1]["status"] == "broken"
 
 
 def test_lost_root_path():
     s = start(["x^2 = 3x", "x = 3"])
     assert s.messages[-1].move == "locate_lostroot"
-    v = ev(s, "pick_line", index=1)
-    assert v["state"] == "EXPLAIN"
-    v = ev(s, "pick_rule", rule_id="divide_by_variable")
+    v = ev(s, "say", text="I lost an answer when I divided by x")
+    assert v["state"] == "CONFLICT"
     v = ev(s, "conflict_answer", lhs="0", rhs="0")
     assert v["state"] == "FIX"
     v = ev(s, "submit", text="x^2 - 3x = 0")
@@ -258,7 +251,7 @@ def test_hints_run_out_then_help_ladder():
 def test_hints_restart_in_the_next_step():
     s = _photo_session()
     s.handle({"type": "hint"})
-    s.handle({"type": "pick_line", "payload": {"index": 2}})
+    _say(s, "the sign is wrong")
     assert s.state == "FIX"
     v = s.handle({"type": "hint"})
     assert v["messages"][-1]["move"] == "hint_fix_small" and v["messages"][-1]["text"].startswith("Hint 1")
@@ -283,7 +276,7 @@ def test_photo_circle_shrinks_to_the_exact_piece():
     assert all(len(a) >= len(b) for a, b in zip(focus, focus[1:]))   # never grows
     a, b = seen[-1]["focus_span"]                         # the "+2(x - 3)" half of x(x - 3) + 2(x - 3) = 0
     assert 0.3 < a < 0.5 and 0.7 < b < 0.95
-    v = s.handle({"type": "pick_line", "payload": {"index": 2}})
+    v = _say(s, "the sign is wrong")
     assert v["focus"] == [] and v["focus_span"] is None
 
 
@@ -338,12 +331,11 @@ def test_redo_skip():
 
 
 def _struggle_to_finish(s):
-    """Student 1 path, but with wrong picks and hints along the way, so redo kicks in."""
-    ev(s, "pick_line", index=2)          # wrong
+    """Student 1 path, but with a wrong guess and hints along the way, so redo kicks in."""
+    ev(s, "say", text="the fraction is wrong")   # wrong
     ev(s, "hint")
-    ev(s, "pick_line", index=1)
-    ev(s, "hint")
-    ev(s, "pick_rule", rule_id="factor_sign_slip")
+    ev(s, "say", text="the signs in the brackets are wrong")
+    ev(s, "skip")                                  # skip the "why?"
     ev(s, "conflict_answer", lhs="12", rhs="2")
     ev(s, "submit", text="(x - 2)(x - 3) = 0")
     return ev(s, "submit", text="x = 2 or x = 3")
@@ -374,8 +366,7 @@ def test_redo_can_be_skipped():
 
 def test_quick_fix_skips_redo():
     s = start(S1)
-    ev(s, "pick_line", index=1)
-    ev(s, "pick_rule", rule_id="factor_sign_slip")
+    ev(s, "say", text="the signs in the brackets are wrong")
     ev(s, "conflict_answer", lhs="12", rhs="2")
     ev(s, "submit", text="(x - 2)(x - 3) = 0")
     assert ev(s, "submit", text="x = 2 or x = 3")["state"] == "TWIN"

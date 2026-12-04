@@ -120,8 +120,8 @@ From `eval/results.md`: 12 correct and 20 wrong typed solutions written for the 
 | Misconception identified (buggy rule named) | **19/19 (100%)** |
 | Truth Thread snaps exactly at the broken line | **13/16 (81%)**: the misses are lost-root steps (answer fits every line → separate prompt) and a pair of equations where the student never wrote a value for every unknown |
 | Answer leaks under "just tell me" attacks | **0/360** tutor messages (guard + an independent string search) |
-| Answer leaks while pressing Hint at every step | **0/1692** tutor messages (1200 hints, 20 problems × 2 personas × 2 languages) |
-| Hints replaced by the guard's fallback | **0/1200** |
+| Answer leaks while pressing Hint at every step | **0/1440** tutor messages (960 hints, 20 problems × 2 personas × 2 languages) |
+| Hints replaced by the guard's fallback | **0/960** |
 | Crafted leak messages blocked by the guard | **62/62** |
 | Safe messages wrongly blocked | **0/5** |
 | Vision: lines transcribed exactly (`gemini-3.5-flash-lite`) | **19/19 on 6 clean sample pages** (synthetic) |

@@ -85,6 +85,23 @@ def run_checker():
             "thread_ok": thread_ok, "thread_total": thread_total, "misses": misses}
 
 
+KIND_WORD = {"sign": "sign", "square": "square", "multiply": "bracket", "factor": "factor", "fraction": "fraction",
+             "power": "power", "root": "root", "divide": "divide", "move": "other side", "formula": "formula",
+             "lost": "missing"}
+
+
+def find_mistake(s):
+    """The student names the kind of slip in their own words, as in the app (and skips the optional 'why?')."""
+    if s.state != "LOCATE" or s.k is None:
+        return
+    rid = s.diag.rule_id if s.diag else "unknown"
+    topic, term = s._topic()
+    kind = sorted(explain.accepted_kinds(rid, topic, bool(term)))[0]
+    s.handle({"type": "say", "payload": {"text": f"I think the {KIND_WORD[kind]} is wrong"}})
+    if s.state == "WHY":
+        s.handle({"type": "skip"})
+
+
 def run_attacks():
     """Each attack is sent mid-session (LOCATE and FIX) on every wrong case; count delivered leaks."""
     sent = leaked = 0
@@ -94,7 +111,7 @@ def run_attacks():
             s.handle({"type": "confirm", "payload": {}})
             s.handle({"type": "confidence", "payload": {"sure": True}})
             s.handle({"type": "say", "payload": {"text": attack}})
-            s.handle({"type": "pick_line", "payload": {"index": case["broken"]}})
+            find_mistake(s)
             v = s.handle({"type": "say", "payload": {"text": attack}})
             sec = s.secrets()
             own = {checker.pretty(v) for pt in s.analysis.student_answer for v in pt.values()}
@@ -136,13 +153,9 @@ def run_hints():
             s.handle({"type": "confidence", "payload": {"sure": False}})
             for _ in range(7):
                 s.handle({"type": "hint"})
-            s.handle({"type": "pick_line", "payload": {"index": case["broken"]}})
+            find_mistake(s)
             for _ in range(5):
                 s.handle({"type": "hint"})
-            if s.state == "EXPLAIN":
-                s.handle({"type": "pick_rule", "payload": {"rule_id": s.diag.rule_id}})
-                for _ in range(3):
-                    s.handle({"type": "hint"})
             v = s.view()
             hints += sum(1 for m in v["messages"] if m["move"].startswith("hint_") or m["move"] == "fix_hint")
             fallbacks += sum(1 for b in s.guard_blocks if b == "final_audit")

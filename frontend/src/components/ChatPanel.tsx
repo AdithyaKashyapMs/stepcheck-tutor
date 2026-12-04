@@ -6,8 +6,8 @@ import { canListen, canSpeak, speak, spokenToMath, useListen } from '../speech'
 import type { Persona, View } from '../types'
 import { DidiCardView } from './DidiCard'
 
-const HINT_STATES = new Set(['NEXT', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
-const UPLOAD_STATES = new Set(['CONFIDENCE', 'NEXT', 'LOCATE', 'EXPLAIN', 'CONFLICT', 'FIX', 'FINISH', 'REDO', 'TWIN', 'DONE'])
+const HINT_STATES = new Set(['NEXT', 'LOCATE', 'CONFLICT', 'FIX', 'FINISH', 'TWIN'])
+const UPLOAD_STATES = new Set(['CONFIDENCE', 'NEXT', 'LOCATE', 'CONFLICT', 'FIX', 'FINISH', 'REDO', 'TWIN', 'DONE'])
 
 interface Props {
   view: View
@@ -200,7 +200,7 @@ function Composer({ view, busy, send, onRestart }: Props) {
         <div className="chips">
           {ui.chips.map((c) => (
             <button key={c.id} className="chip" disabled={busy}
-              onClick={() => (view.state === 'CONFIDENCE' ? send('confidence', { sure: c.id === 'sure' }) : send('pick_rule', { rule_id: c.id }))}>
+              onClick={() => send('confidence', { sure: c.id === 'sure' })}>
               {prettyText(c.label)}
             </button>
           ))}

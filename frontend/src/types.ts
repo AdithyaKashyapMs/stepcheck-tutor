@@ -14,7 +14,6 @@ export interface ViewLine {
   confidence: number | null
   status: LineStatus
   fixed_text?: string | null
-  test?: { status: string; lhs: string; rhs: string } | null
 }
 
 export interface Msg {
