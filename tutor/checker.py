@@ -190,6 +190,19 @@ def _is_words(s: str) -> bool:
 
 
 def parse_line(raw: str) -> Line:
+    """Text -> Line. A line that isn't maths and has no '=' and almost no operators ('[5]', 'A.T.Q,',
+    '(2 marks)') is a note on the page, not a misread step: it is skipped instead of shown as an error."""
+    line = _parse_line(raw)
+    if line.kind == "unparsed" and "inequalit" in (line.error or ""):
+        return Line(raw=line.raw, kind="text", text=line.text)    # 'D < 0', 'x > 0 (speed)': remarks, out of scope
+    if line.kind == "unparsed" and "=" not in line.text:
+        body = re.sub(r"\\[a-zA-Z]+", "", line.text)
+        if len(re.findall(r"(?<=[\w)\]])\s*[-+*/^]\s*(?=[\w(])", body)) < 2:
+            return Line(raw=line.raw, kind="text", text=line.text)
+    return line
+
+
+def _parse_line(raw: str) -> Line:
     """Text (LaTeX or plain) -> Line. Mistakes are kept exactly; only notation is normalised."""
     if raw is None or not raw.strip():
         return Line(raw=raw or "", kind="empty")

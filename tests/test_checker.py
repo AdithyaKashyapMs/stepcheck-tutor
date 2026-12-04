@@ -68,7 +68,7 @@ def test_parse_keeps_mistakes_verbatim():
 @pytest.mark.parametrize("text,kind", [
     ("x = 2 or x = 3", "roots"), ("x = 2, 3", "roots"), ("x = 2, y = 3", "system"),
     ("2x + y = 7; x + y = 4", "system"), ("(x+3)^2", "expr"), ("= x^2 + 9", "expr"),
-    (r"x = \frac{5 \pm 1}{2}", "roots"), ("x² − 5x + 6 = 0", "eq"), ("x < 3", "unparsed"),
+    (r"x = \frac{5 \pm 1}{2}", "roots"), ("x² − 5x + 6 = 0", "eq"), ("x < 3", "text"),
     ("2x + ? = 5", "unparsed"),
 ])
 def test_parse_kinds(text, kind):
@@ -154,7 +154,8 @@ def test_photo_with_notes_finds_real_mistake():
     assert not an.unparsed and an.broken_k == 2   # 3rd maths line: +2(x - 3) should be -2(x - 3)
 
 
-@pytest.mark.parametrize("t", ["Ans 33.", "A.T.Q,", "Q5", "Sol.", "i.e.", "w.r.t."])
+@pytest.mark.parametrize("t", ["Ans 33.", "A.T.Q,", "Q5", "Sol.", "i.e.", "w.r.t.", "[5]", "(2 marks)", "A. T. Q.",
+                               r"\text{A. T. Q.}", "D < 0", r"\text{Ans } 33."])
 def test_labels_and_abbreviations_are_notes(t):
     assert parse_line(t).kind == "text"
 
@@ -169,3 +170,8 @@ def test_word_problem_page_with_formula_coefficients():
     an = analyse(maths)
     assert not an.unparsed and maths[an.broken_k] == "x^2 + 5x + 1800 = 0"
     assert an.student_answer == []      # a, b, c for the formula are not the student's answer
+
+
+@pytest.mark.parametrize("t", ["(x + 3^2", "x^2 - 5x +", "(x - 2)(x - 3 = 0", "2x + ? = 5"])
+def test_real_misreads_still_flagged(t):
+    assert parse_line(t).kind == "unparsed"
