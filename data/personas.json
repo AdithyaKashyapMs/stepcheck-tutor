@@ -115,7 +115,12 @@
           "reflect_thanks": "Your rule: \"{rule}\". Keep it. That's your check from now on.",
           "reflect_skip": "Cool, no worries.",
           "prompt_WHY": "Tell me why that step is wrong, in one line.",
-          "prompt_REFLECT": "What will you check next time? One line."
+          "prompt_REFLECT": "What will you check next time? One line.",
+          "mcq_start": "Let's make it easier. Just tap one.",
+          "mcq_wrong": "Not {choice}. Look again, one less to pick from.",
+          "mcq_kind_right": "Yes, {choice}! Now tap the piece that's wrong.",
+          "mcq_piece_right": "Yes, {piece}! Last one: which sign goes in the blank?",
+          "mcq_fixed": "That's it, you fixed it yourself!"
         },
         "hi": {
           "persona_hello": "Bhai aa gaya! Chal saath mein crack karte hain. Koi tension nahi.",
@@ -226,7 +231,12 @@
           "reflect_thanks": "Tera rule: \"{rule}\". Yaad rakh, ab se yahi tera check hai.",
           "reflect_skip": "Theek hai, koi baat nahi.",
           "prompt_WHY": "Ek line mein bata, yeh step galat kyun hai.",
-          "prompt_REFLECT": "Agli baar kya check karega? Ek line."
+          "prompt_REFLECT": "Agli baar kya check karega? Ek line.",
+          "mcq_start": "Chal, aasaan karte hain. Bas ek option daba.",
+          "mcq_wrong": "{choice} nahi. Phir dekh, ab ek option kam hai.",
+          "mcq_kind_right": "Haan, {choice}! Ab woh hissa daba jisme galti hai.",
+          "mcq_piece_right": "Haan, {piece}! Last: khaali jagah mein kaunsa sign aayega?",
+          "mcq_fixed": "Bas! Tune khud theek kar diya!"
         }
       }
     },
@@ -345,7 +355,12 @@
           "reflect_thanks": "Your rule: \"{rule}\". Keep it as your check from now on.",
           "reflect_skip": "That's alright.",
           "prompt_WHY": "Tell me in one line why that step is wrong.",
-          "prompt_REFLECT": "What will you check next time? One line."
+          "prompt_REFLECT": "What will you check next time? One line.",
+          "mcq_start": "Let's make it simpler. Tap one answer.",
+          "mcq_wrong": "Not {choice}. Look again, there is one less choice now.",
+          "mcq_kind_right": "Yes, {choice}. Now tap the piece that is wrong.",
+          "mcq_piece_right": "Yes, {piece}. Last: which sign goes in the blank?",
+          "mcq_fixed": "Correct. You fixed it yourself."
         },
         "hi": {
           "persona_hello": "Theek hai. Is sawaal mein main aapka teacher hoon. Hum line by line chalenge.",
@@ -456,7 +471,12 @@
           "reflect_thanks": "Aapka rule: \"{rule}\". Ab se yahi aapka check hai.",
           "reflect_skip": "Koi baat nahi.",
           "prompt_WHY": "Ek line mein bataiye, yeh step galat kyun hai.",
-          "prompt_REFLECT": "Agli baar kya check karenge? Ek line."
+          "prompt_REFLECT": "Agli baar kya check karenge? Ek line.",
+          "mcq_start": "Chaliye, aasaan karte hain. Ek option dabaiye.",
+          "mcq_wrong": "{choice} nahi. Phir dekhiye, ab ek option kam hai.",
+          "mcq_kind_right": "Haan, {choice}. Ab woh hissa dabaiye jisme galti hai.",
+          "mcq_piece_right": "Haan, {piece}. Aakhri: khaali jagah mein kaunsa sign aayega?",
+          "mcq_fixed": "Sahi. Aapne khud theek kar diya."
         }
       }
     }

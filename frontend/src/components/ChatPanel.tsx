@@ -220,6 +220,20 @@ function Composer({ view, busy, send, onRestart }: Props) {
         </form>
       )}
 
+      {ui.kind === 'mcq' && (
+        <div className="mcq">
+          <p className="ask">{ui.question}</p>
+          {ui.line && <div className="mcq-line">{prettyText(ui.line)}</div>}
+          <div className="chips">
+            {ui.options.map((o) => (
+              <button key={o.id} className={`chip ${o.off ? 'off' : ''}`} disabled={busy || o.off} onClick={() => send('mcq', { id: o.id })}>
+                {prettyText(o.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {(ui.kind === 'why' || ui.kind === 'reflect') && (
         <form className="explain" onSubmit={(e) => { e.preventDefault(); say(text) }}>
           <label className="ask" htmlFor="own-words">

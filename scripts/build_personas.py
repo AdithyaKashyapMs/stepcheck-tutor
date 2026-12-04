@@ -678,6 +678,36 @@ TEACHER_HI.update({
     "prompt_REFLECT": "Agli baar kya check karenge? Ek line.",
 })
 
+# ---- MCQs for a student who is stuck finding the mistake (recognising beats recalling)
+BHAI_EN.update({
+    "mcq_start": "Let's make it easier. Just tap one.",
+    "mcq_wrong": "Not {choice}. Look again, one less to pick from.",
+    "mcq_kind_right": "Yes, {choice}! Now tap the piece that's wrong.",
+    "mcq_piece_right": "Yes, {piece}! Last one: which sign goes in the blank?",
+    "mcq_fixed": "That's it, you fixed it yourself!",
+})
+BHAI_HI.update({
+    "mcq_start": "Chal, aasaan karte hain. Bas ek option daba.",
+    "mcq_wrong": "{choice} nahi. Phir dekh, ab ek option kam hai.",
+    "mcq_kind_right": "Haan, {choice}! Ab woh hissa daba jisme galti hai.",
+    "mcq_piece_right": "Haan, {piece}! Last: khaali jagah mein kaunsa sign aayega?",
+    "mcq_fixed": "Bas! Tune khud theek kar diya!",
+})
+TEACHER_EN.update({
+    "mcq_start": "Let's make it simpler. Tap one answer.",
+    "mcq_wrong": "Not {choice}. Look again, there is one less choice now.",
+    "mcq_kind_right": "Yes, {choice}. Now tap the piece that is wrong.",
+    "mcq_piece_right": "Yes, {piece}. Last: which sign goes in the blank?",
+    "mcq_fixed": "Correct. You fixed it yourself.",
+})
+TEACHER_HI.update({
+    "mcq_start": "Chaliye, aasaan karte hain. Ek option dabaiye.",
+    "mcq_wrong": "{choice} nahi. Phir dekhiye, ab ek option kam hai.",
+    "mcq_kind_right": "Haan, {choice}. Ab woh hissa dabaiye jisme galti hai.",
+    "mcq_piece_right": "Haan, {piece}. Aakhri: khaali jagah mein kaunsa sign aayega?",
+    "mcq_fixed": "Sahi. Aapne khud theek kar diya.",
+})
+
 PERSONAS = {
     "bhai": {
         "name": "Bhai",

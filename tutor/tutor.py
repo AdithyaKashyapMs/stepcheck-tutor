@@ -27,9 +27,17 @@ CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, RE
     "CONFIRM", "CONFIDENCE", "LOCATE", "WHY", "EXPLAIN", "CONFLICT", "FIX", "FINISH", "REDO", "TWIN", "REFLECT", "DONE",
     "HANDOFF")
 STATES = [CONFIRM, CONFIDENCE, LOCATE, WHY, EXPLAIN, CONFLICT, FIX, FINISH, REDO, TWIN, REFLECT, DONE, HANDOFF]
+KIND_LABEL = {  # kind of slip -> (English, Hinglish) button text
+    "sign": ("+ / − sign", "+ / − sign"), "multiply": ("Opening brackets", "Bracket kholna"),
+    "square": ("Squaring", "Square karna"), "divide": ("Dividing", "Divide karna"), "fraction": ("Fractions", "Fractions"),
+    "root": ("Square root", "Square root"), "power": ("Powers", "Power"), "factor": ("Taking common", "Common nikalna"),
+    "move": ("Moving to the other side", "Dusri side le jaana"), "lost": ("A lost answer", "Ek answer chhoot gaya"),
+    "formula": ("The formula", "Formula"),
+}
 GUESS_SECONDS = 20   # two wrong tries closer than this = guessing, not thinking
 HINT_GAP = 12        # hints asked faster than this, with no try in between = skimming
 REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
+MCQ_AFTER = 2      # wrong guesses at the mistake before switching to tap-to-answer choices
 REFLECT_AFTER = 3  # same bar for "why?" and "what will you check next time?": an easy slip gets no extra turns
 MATH_STATES = (FIX, FINISH, TWIN)
 
@@ -111,6 +119,7 @@ class Session:
         self.tried_since_hint = True
         self.hint_mash = 0
         self.why_next: Optional[str] = None
+        self.mcq: Optional[dict] = None   # tap-to-answer questions for a student who is stuck finding the mistake
         self.why_pushed = False
         self.takeaway: Optional[str] = None
         self.redo_done = False
@@ -197,7 +206,8 @@ class Session:
 
     def _say(self, move: str, **slots) -> None:
         sec = self.secrets()
-        w = llm.word(move, slots, self.persona, self.lang, sec, short=self.short and not move.startswith("rung_"))
+        w = llm.word(move, slots, self.persona, self.lang, sec, short=self.short and not move.startswith("rung_"),
+                     use_llm=False if move.startswith("mcq_") else None)   # tap replies: short and exact
         self.guard_blocks.extend(w.blocked)
         if not guard.check(w.text, sec).ok:  # final audit: never deliver a leak
             self.guard_blocks.append("final_audit")
@@ -388,6 +398,7 @@ class Session:
     def _mark_found(self) -> None:
         k = self.k
         self.focus = []
+        self.mcq = None
         for j, l in enumerate(self.lines):
             l["status"] = "ok" if j < k else ("broken" if j == k else "after")
 
@@ -440,6 +451,8 @@ class Session:
             if self._note_wrong():
                 return
             self._bump("wrong")
+            if self.state == LOCATE and self.wrong_tries >= MCQ_AFTER and self._start_mcq():
+                return
             if self.state == LOCATE and self.struggle.rung >= 1:
                 self._give_hint()
         elif pointed:
@@ -664,6 +677,119 @@ class Session:
             self._student("Skip for now")
             self._enter_twin()
 
+    # ------------------------------------------------------------------ MCQs: recognising is easier than recalling
+    def _l(self, en: str, hi: str) -> str:
+        return hi if self.lang == "hi" else en
+
+    def _sign_parts(self) -> Optional[dict]:
+        """For a sign slip: the pieces of the broken step, which one is wrong, and the step with that sign blanked."""
+        k = self.k
+        _, term = self._topic()
+        if not term:
+            return None
+        line = checker.parse_line(self.texts[k])
+        if line.kind not in ("eq", "expr"):
+            return None
+        sides = line.text.lstrip("=").split("=")
+        pieces, target, blank_sides = [], None, []
+        for si, side in enumerate(sides):
+            terms = checker._split_top(side.strip())
+            out = []
+            for ti, t in enumerate(terms):
+                body = checker._pretty_term(t)
+                sign = "-" if t.startswith("-") else "+"
+                if target is None and body == term:
+                    target = (si, ti, sign, body)
+                    out.append(f"__ {body}")
+                else:
+                    out.append((f"{sign} " if ti or sign == "-" else "") + body)
+                if body not in pieces and body != "0":
+                    pieces.append(body)
+            blank_sides.append(" ".join(out))
+        if target is None or len(pieces) < 2:
+            return None
+        flip = "+" if target[2] == "-" else "-"
+        fixed = " = ".join(blank_sides).replace("__", flip, 1).lstrip("+ ").strip()
+        problem = self.texts[0] if self.analysis.mode == "equation" else None
+        if not checker.verify_fix(self._prev_text(), fixed, problem):
+            return None
+        return {"pieces": pieces[:4] if term in pieces[:4] else pieces[:3] + [term], "term": term,
+                "blank": " = ".join(blank_sides), "sign": flip, "fixed": fixed}
+
+    def _start_mcq(self) -> bool:
+        if self.k is None or self.analysis.mode not in ("equation", "expression"):
+            return False
+        rid = self.diag.rule_id if self.diag else "unknown"
+        topic, term = self._topic()
+        acc = explain.accepted_kinds(rid, topic, bool(term))
+        order = ["square", "root", "fraction", "power", "sign", "divide", "multiply", "factor", "move", "lost", "formula"]
+        right = next((x for x in order if x in acc), None)
+        if not right:
+            return False
+        others = [x for x in ["sign", "multiply", "square", "divide", "fraction", "move"] if x not in acc][:3]
+        opts = [right] + others
+        random.Random(len(self.texts[self.k])).shuffle(opts)
+        self.mcq = {"stage": "kind", "options": opts, "right": right, "off": [], "parts": self._sign_parts()}
+        self._say("mcq_start")
+        return True
+
+    def _mcq_label(self, stage: str, oid: str) -> str:
+        if stage == "kind":
+            en, hi = KIND_LABEL[oid]
+            return self._l(en, hi)
+        return oid
+
+    def _on_mcq(self, p: dict) -> None:
+        m = self.mcq
+        if self.state != LOCATE or not m:
+            return
+        oid = str(p.get("id", ""))
+        if oid not in m["options"] or oid in m["off"]:
+            return
+        label = self._mcq_label(m["stage"], oid)
+        self._student(label)
+        if oid != m["right"]:
+            m["off"].append(oid)
+            self._say("mcq_wrong", choice=label)
+            return
+        parts = m["parts"]
+        if m["stage"] == "kind" and parts:
+            self.mcq = {"stage": "piece", "options": parts["pieces"], "right": parts["term"], "off": [], "parts": parts}
+            self._say("mcq_kind_right", choice=label)
+            return
+        if m["stage"] == "piece":
+            self.mcq = {"stage": "sign", "options": ["+", "−"], "right": "−" if parts["sign"] == "-" else "+",
+                        "off": [], "parts": parts}
+            self._say("mcq_piece_right", piece=label)
+            return
+        k = self.k
+        self._mark_found()
+        self.found_first_try = False
+        if m["stage"] == "sign":                          # they picked the sign: that IS the fix, checked by SymPy
+            self.fix_line = parts["fixed"]
+            self.lines[k]["status"] = "fixed"
+            self.lines[k]["fixed_text"] = parts["fixed"]
+            self._say("mcq_fixed")
+            if self._already_final(parts["fixed"]):
+                self._after_fixed()
+            else:
+                self.state = FINISH
+                self._say("prompt_FINISH")
+            return
+        rid = self.diag.rule_id if self.diag else "unknown"
+        self._say("explain_right", topic=self._topic()[0], step=self.texts[k])
+        self.why_next = "conflict" if rid != "unknown" else "fix"
+        self._after_why()
+
+    def _mcq_ui(self) -> dict:
+        m = self.mcq
+        q = {"kind": self._l("What is the mistake about?", "Galti kis cheez mein hai?"),
+             "piece": self._l("Which piece has the mistake?", "Kis hisse mein galti hai?"),
+             "sign": self._l("Which sign goes in the blank?", "Khaali jagah mein kaunsa sign aayega?")}[m["stage"]]
+        line = {"piece": self.texts[self.k], "sign": m["parts"]["blank"] if m["parts"] else None}.get(m["stage"])
+        return {"kind": "mcq", "question": q, "line": line,
+                "options": [{"id": o, "label": self._mcq_label(m["stage"], o), "off": o in m["off"]} for o in m["options"]]}
+
     # ------------------------------------------------------------------ "why?" right after the aha; a rule to keep at the end
     def _on_why(self, text: str) -> None:
         """Self-explanation: the student says WHY it was wrong, in their own words. Not graded harshly."""
@@ -745,6 +871,9 @@ class Session:
             self._say("refuse", prompt=self._prompt())
             self._bump("confused")
         elif kind == "confused":
+            if self.state == LOCATE and not self.mcq and self._start_mcq():
+                self._bump("confused")
+                return
             if self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None:
                 self._say("confused_hint")
                 self._give_hint()
@@ -972,7 +1101,7 @@ class Session:
         if s == CONFIDENCE:
             return {"kind": "chips", "chips": [{"id": "sure", "label": "Sure"}, {"id": "unsure", "label": "Not sure"}]}
         if s == LOCATE:
-            return {"kind": "explain"}
+            return self._mcq_ui() if self.mcq else {"kind": "explain"}
         if s == EXPLAIN:
             return {"kind": "chips", "chips": chips_for(self.diag.rule_id)}
         if s == CONFLICT:

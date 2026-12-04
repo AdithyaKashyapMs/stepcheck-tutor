@@ -450,3 +450,9 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
 .or { text-align: center; font-size: .76rem; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
 .row.center { justify-content: center; }
 .small-note { margin: 0; font-size: .82rem; }
+
+/* MCQ: tap instead of type */
+.mcq { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.mcq .ask { font-weight: 700; margin: 0; }
+.mcq-line { font-family: ui-monospace, Menlo, monospace; font-size: 1.05rem; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px dashed var(--border-2); }
+.chip.off { opacity: .35; text-decoration: line-through; cursor: not-allowed; }

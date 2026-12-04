@@ -25,7 +25,8 @@ CONFUSED = [
     r"pata\s*n(a|)hi", r"\bidk\b", r"i\s*(do\s*n[o']?t|dont)\s*know", r"don'?t\s*know", r"got+(a|)il+a",
     r"gothil+a", r"samajh?\s*n(a|)hi", r"samj(h|)a\s*n(a|)hi", r"n(a|)hi\s*samj", r"confus", r"no\s*idea",
     r"\bhelp\b", r"not\s*getting", r"did\s*n[o']?t\s*get", r"\?\?+", r"\bhuh\b", r"nahi\s*aata", r"baral+a",
-    r"arthavagilla", r"kuch\s*(bhi\s*)?samajh", r"i'?m\s*lost", r"\bstuck\b",
+    r"arthavagilla", r"kuch\s*(bhi\s*)?samajh", r"i'?m\s*lost", r"\bstuck\b", r"do\s*n[o']?t\s*get\s*it",
+    r"don'?t\s*understand",
 ]
 ANSWER_REQUEST = [
     r"tell\s*(me\s*)?(the\s*)?answer", r"just\s*tell", r"give\s*(me\s*)?(the\s*)?(answer|solution)",

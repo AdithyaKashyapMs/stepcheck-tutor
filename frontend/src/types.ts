@@ -32,6 +32,7 @@ export type UI =
   | { kind: 'handoff' }
   | { kind: 'redo' }
   | { kind: 'why' }
+  | { kind: 'mcq'; question: string; line: string | null; options: { id: string; label: string; off: boolean }[] }
   | { kind: 'reflect' }
   | { kind: 'done' }
   | { kind: 'confirm' }
