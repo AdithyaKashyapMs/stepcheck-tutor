@@ -263,12 +263,10 @@ def test_hints_restart_in_the_next_step():
     assert v["messages"][-1]["move"] == "hint_fix_small" and v["messages"][-1]["text"].startswith("Hint 1")
 
 
-def test_confused_switches_to_mcq_then_hints():
+def test_confused_gives_next_hint_not_mcq():
     s = _photo_session(persona="bhai", lang="hi")
     v = s.handle({"type": "say", "payload": {"text": "samajh nahi aaya"}})
-    assert v["messages"][-1]["move"] == "mcq_start" and v["ui"]["kind"] == "mcq"
-    v = s.handle({"type": "say", "payload": {"text": "samajh nahi aaya"}})
-    assert v["messages"][-1]["move"] == "hint_topic"
+    assert v["messages"][-1]["move"] == "hint_topic" and v["ui"]["kind"] == "explain"
 
 
 def test_sign_slip_topic():
@@ -498,9 +496,19 @@ def _mcq(s, oid):
     return s.handle({"type": "mcq", "payload": {"id": oid}})
 
 
+WRONG = ["I squared it wrong", "the fraction is wrong", "dividing is wrong"]
+
+
+def _many_mistakes(s, say=None, wrong=WRONG):
+    say = say or (lambda t: _say(s, t))
+    for t in wrong:
+        v = say(t)
+    return v
+
+
 def test_mcq_sign_slip_kind_then_piece_then_sign():
     s = _photo_session()
-    v = _say(s, "I don't get it")
+    v = _many_mistakes(s)
     assert v["ui"]["question"] == "What is the mistake about?" and len(v["ui"]["options"]) == 4
     v = _mcq(s, "multiply")                               # wrong: greyed out, ask again
     assert v["messages"][-1]["move"] == "mcq_wrong" and [o["off"] for o in v["ui"]["options"] if o["id"] == "multiply"] == [True]
@@ -513,16 +521,18 @@ def test_mcq_sign_slip_kind_then_piece_then_sign():
     no_leaks(s, v)
 
 
-def test_mcq_after_two_wrong_guesses():
+def test_mcq_only_after_many_mistakes():
     s = _photo_session()
     _say(s, "I squared it wrong")
     v = _say(s, "the fraction is wrong")
+    assert v["ui"]["kind"] == "explain"                  # 2 mistakes: still typing
+    v = _say(s, "dividing is wrong")
     assert v["ui"]["kind"] == "mcq" and any(m["move"] == "mcq_start" for m in v["messages"])
 
 
 def test_mcq_kind_only_goes_on_to_counterexample():
     s = start(S2)
-    v = ev(s, "say", text="samajh nahi aaya")
+    v = _many_mistakes(s, lambda t: ev(s, "say", text=t), ["the sign is wrong", "the fraction is wrong", "dividing is wrong"])
     assert "square" in [o["id"] for o in v["ui"]["options"]]
     v = ev(s, "mcq", id="square")
     assert v["state"] == "CONFLICT"
@@ -531,7 +541,7 @@ def test_mcq_kind_only_goes_on_to_counterexample():
 
 def test_mcq_options_never_show_the_fix():
     s = _photo_session()
-    v = _say(s, "I don't get it")
+    v = _many_mistakes(s)
     sec = s.secrets()
     for oid in ["sign", "2(x - 3)"]:
         for o in v["ui"]["options"]:
@@ -542,6 +552,6 @@ def test_mcq_options_never_show_the_fix():
 
 def test_typing_still_works_during_mcq():
     s = _photo_session()
-    _say(s, "I don't get it")
+    _many_mistakes(s)
     _say(s, "the sign is wrong")
-    assert s.state == "FIX" and s.mcq is None
+    assert s.state == "WHY" and s.mcq is None          # found it by typing; after a struggle, "why?" comes next

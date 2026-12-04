@@ -37,7 +37,7 @@ KIND_LABEL = {  # kind of slip -> (English, Hinglish) button text
 GUESS_SECONDS = 20   # two wrong tries closer than this = guessing, not thinking
 HINT_GAP = 12        # hints asked faster than this, with no try in between = skimming
 REDO_AFTER = 3   # wrong tries + hints used at or above this -> ask for the whole solution again
-MCQ_AFTER = 2      # wrong guesses at the mistake before switching to tap-to-answer choices
+MCQ_AFTER = 3      # wrong guesses at the mistake before switching to tap-to-answer choices (only after many mistakes)
 REFLECT_AFTER = 3  # same bar for "why?" and "what will you check next time?": an easy slip gets no extra turns
 MATH_STATES = (FIX, FINISH, TWIN)
 
@@ -871,9 +871,6 @@ class Session:
             self._say("refuse", prompt=self._prompt())
             self._bump("confused")
         elif kind == "confused":
-            if self.state == LOCATE and not self.mcq and self._start_mcq():
-                self._bump("confused")
-                return
             if self.state in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN) and self.k is not None:
                 self._say("confused_hint")
                 self._give_hint()
