@@ -594,7 +594,7 @@ TEACHER_HI.update({
 
 # ---- the stuck student: guesser / freezer / hint-masher, "why?" after the aha, a rule to keep at the end
 BHAI_EN.update({
-    "slow_down": "Whoa, slow down bro, no rush. Guessing fast won't find it. Do one small thing for me: put x = {x} into the question. What does the left side come to?",
+    "slow_down": "Whoa, slow down bro, no rush. Guessing fast won't find it. Do one small thing for me: put {x} into the question. What does the left side come to?",
     "slow_down_generic": "Hold up bro, no rush. Read your step once more, slowly, one term at a time. Then try.",
     "freeze_q": "Stuck happens to everyone. Quick warm-up, no pressure: what is {q}?",
     "micro_right": "Yes, {v}! See, your brain is working fine. Now back to it: {prompt}",
@@ -615,7 +615,7 @@ BHAI_EN.update({
     "prompt_REFLECT": "What will you check next time? One line.",
 })
 BHAI_HI.update({
-    "slow_down": "Arre ruk bhai, jaldi nahi hai. Tukka maarne se nahi milega. Ek chhota kaam kar: x = {x} sawaal mein daal. Left side kitna aata hai?",
+    "slow_down": "Arre ruk bhai, jaldi nahi hai. Tukka maarne se nahi milega. Ek chhota kaam kar: {x} sawaal mein daal. Left side kitna aata hai?",
     "slow_down_generic": "Ruk bhai, aaram se. Apna step ek baar dhire se padh, ek ek term. Phir try kar.",
     "freeze_q": "Atakna sabke saath hota hai. Chhota sa warm-up, koi tension nahi: {q} kitna hota hai?",
     "micro_right": "Haan, {v}! Dekha, dimaag bilkul chal raha hai. Ab wapas: {prompt}",
@@ -636,7 +636,7 @@ BHAI_HI.update({
     "prompt_REFLECT": "Agli baar kya check karega? Ek line.",
 })
 TEACHER_EN.update({
-    "slow_down": "Let's slow down, there is no hurry. Quick guesses won't find it. Try one small thing: put x = {x} into the question. What does the left side come to?",
+    "slow_down": "Let's slow down, there is no hurry. Quick guesses won't find it. Try one small thing: put {x} into the question. What does the left side come to?",
     "slow_down_generic": "Let's slow down. Read your step once more, slowly, one term at a time. Then try again.",
     "freeze_q": "Everyone gets stuck sometimes. A quick warm-up: what is {q}?",
     "micro_right": "Yes, {v}. Good. Now let's go back: {prompt}",
@@ -657,7 +657,7 @@ TEACHER_EN.update({
     "prompt_REFLECT": "What will you check next time? One line.",
 })
 TEACHER_HI.update({
-    "slow_down": "Aaram se, koi jaldi nahi hai. Jaldi ke andaaze se nahi milega. Ek chhota kaam kijiye: x = {x} sawaal mein daaliye. Left side kitna aata hai?",
+    "slow_down": "Aaram se, koi jaldi nahi hai. Jaldi ke andaaze se nahi milega. Ek chhota kaam kijiye: {x} sawaal mein daaliye. Left side kitna aata hai?",
     "slow_down_generic": "Aaram se. Apna step ek baar dhire se padhiye, ek ek term. Phir try kijiye.",
     "freeze_q": "Atakna sabke saath hota hai. Ek chhota warm-up: {q} kitna hota hai?",
     "micro_right": "Haan, {v}. Bahut achha. Ab wapas chalte hain: {prompt}",

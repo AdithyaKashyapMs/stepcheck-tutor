@@ -1,19 +1,22 @@
 # StepCheck: Class 10 Math Tutor
 
-> **Your own wrong answer shows you where you broke.**
+> **The student finds and fixes their own mistake. The tutor never shows the answer.**
 
-StepCheck reads a Class 10 student's handwritten working, then lets the student put their own answer back into every line. Lines where the answer fits turn green, and the student sees the thread snap at the first broken step. Next they name the rule they used, break that rule with a counterexample, and fix the line themselves. **The tutor never shows the answer.**
+A Class 10 student uploads a photo of their working. StepCheck reads it, and SymPy finds the first wrong step, but the tutor doesn't point at it. In a chat, the student says what they think went wrong, in their own words (English or Hinglish, typed or spoken). Each **💡 Hint** narrows it down a little more, and a pen circle on their photo shrinks with it, from all the working down to the wrong piece. After 3 wrong guesses, typing turns into tap-to-answer choices. Once they find it, they test their own rule on numbers (25 vs 13), write the corrected step, and solve a similar problem. If they stay stuck, a **Didi card** hands everything to a human mentor, never the answer.
 
 **Demo video (≤ 5 min):** _add your YouTube (unlisted) / Google Drive link here_
 
-![StepCheck tutor view: the Truth Thread has found the broken line](docs/screenshots/truth-thread.png)
+![Hint 3 of 5: the circle on the photo has narrowed to one step, and the hint pops up beside it](docs/screenshots/hints.png)
+
+| Stuck after 3 wrong guesses: tap-to-answer choices | A step the photo reader couldn't read: asked in the chat | Still stuck: a card for Didi, never the answer |
+|---|---|---|
+| ![](docs/screenshots/mcq.png) | ![](docs/screenshots/read.png) | ![](docs/screenshots/didi-card.png) |
 
 ---
 
 ## Approach
 
-<!-- TODO: add the source for the 42–66% figure before submitting -->
-**The AI never judges correctness.** Vision models "helpfully" correct students' mistakes while transcribing them (42–66% of the time), and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. There is no check screen: when a step can't be read as maths, the tutor circles it on the photo and asks in the chat ("type it exactly as you wrote it, mistakes and all", or Skip). Words-only lines, labels and marks ("Q2. Solve by factorisation:", "Sol:", "A.T.Q.", "[5]") are skipped, not flagged.
+**The AI never judges correctness.** A vision model can "helpfully" fix a student's mistake while transcribing it, and an LLM grader can be talked into anything. So in StepCheck, **SymPy is the only judge**. Gemini does two narrow jobs: it reads the photo *verbatim*, and it rewords messages. The transcribed lines sit next to the photo with its boxes, and **Edit lines** fixes any misread. There is no check screen: when a step can't be read as maths, the tutor circles it on the photo and asks in the chat ("type it exactly as you wrote it, mistakes and all", or Skip). Words-only lines, labels and marks ("Q2. Solve by factorisation:", "Sol:", "A.T.Q.", "[5]") are skipped, not flagged.
 
 **Find it yourself, with slow hints.** `checker.py` compares each line with the next, using solution sets for equations and identity checks plus numeric probes for expressions. It finds the first broken step, but it doesn't reveal it. Everything happens in the chat: the student says, in their own words, what they think the mistake is ("the sign in front of 2 is wrong", "bracket ka sign ulta ho gaya"). There are no line numbers to count: the tutor quotes the student's own steps and circles the area on the photo. `explain.py` reads the kind of slip (sign, bracket, square… in English or Hinglish), the piece they point at, and any corrected step. These are checked against what SymPy found. Gemini is used only to pull those three things out of messy text, never to judge. A corrected line counts only if the student typed it, and SymPy verifies it. Each **💡 Hint** press gives one more, narrower hint, so the student does the thinking. The pen circle on the photo shrinks with each hint, from all the working down to the wrong piece itself:
 1. the topic ("the mistake is about + and − signs");
@@ -25,6 +28,23 @@ StepCheck reads a Class 10 student's handwritten working, then lets the student 
 Every step (naming the rule, the counterexample, the fix, the twin) has its own short hint list. When the hints run out, the help ladder takes over.
 
 **A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → (NEXT) → LOCATE → WHY → CONFLICT → FIX → FINISH → (REDO) → TWIN → REFLECT → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
+
+```mermaid
+flowchart LR
+    P[📷 Photo] --> R{Every step<br/>readable?}
+    R -- no --> RD[Circle it, ask in chat] --> R
+    R -- yes --> C[How sure are you?]
+    C --> A{SymPy: first<br/>wrong step?}
+    A -- none, but no answer yet --> N[Next step, one at a time] --> D
+    A -- none --> D[Done]
+    A -- found --> L[Find the mistake<br/>own words · slow hints · shrinking circle]
+    L -- 3 wrong guesses --> M[Tap-to-answer choices] --> L
+    L -- found --> W[Why? only if it was hard] --> T[Test your rule on numbers] --> F[Write the correct step]
+    F --> RE[Redo the whole solution<br/>only if it took a lot of help] --> TW[Similar problem]
+    F --> TW
+    TW --> D
+    L -. stuck for long .-> H[Didi card for a mentor]
+```
 
 **When a student struggles**, a struggle score moves them up a 5-rung help ladder: shorter messages (no announcement, same language) → more hints → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
 
@@ -104,10 +124,10 @@ From `eval/results.md`: 12 correct and 20 wrong typed solutions written for the 
 | Hints replaced by the guard's fallback | **0/1200** |
 | Crafted leak messages blocked by the guard | **62/62** |
 | Safe messages wrongly blocked | **0/5** |
-| Vision: lines transcribed exactly (`gemini-3.5-flash-lite`) | **19/19** on the 6 sample pages |
-| Vision: planted mistakes kept, not auto-corrected | **5/5** |
+| Vision: lines transcribed exactly (`gemini-3.5-flash-lite`) | **19/19 on 6 clean sample pages** (synthetic) |
+| Vision: planted mistakes kept, not auto-corrected | **5/5 on the same pages** |
 
-The vision rows come from `python eval/run_eval.py --vision`. The sample pages are synthetic (rendered with a handwriting font), so real student photos will be harder. This is not yet measured.
+The vision rows come from `python eval/run_eval.py --vision` on 6 pages rendered with a handwriting font. **Real photos are messier, and there is no measured number for them yet.** Real pages were tested by hand: for example, a train word problem with the question text, "Ans 33.", "A.T.Q.", marks like "[5]", crossings-out and quadratic-formula working. That testing is why labels, marks and remarks are skipped as notes, and why an unreadable step is asked about in the chat instead of failing.
 
 ## Decision log
 
@@ -166,14 +186,14 @@ data/                  misconceptions.json, personas.json, twins.json
 samples/               6 sample pages + transcriptions (synthetic handwriting)
 tests/                 test_checker, test_guard, test_tutor, test_api
 eval/                  run_eval.py, cases.json, results.md
-docs/                  architecture.png/.svg, screenshots
+docs/                  architecture.png/.svg, screenshots (taken from the current app)
 ```
 
 ## Demo script (5 min)
 
 1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
-2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Press 💡 Hint once ("it's about + and − signs"; the photo gets circled), then type *"the signs in the brackets are wrong"*. Answer "why?" in one line, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin, and write a rule to remember. Point at **answers shown: 0**.
-3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Open with `?mentor=1` to show the hidden help ladder. Say "samajh nahi aaya" twice, guess fast twice (the tutor slows them down with one small task), and watch the ladder climb (shorter messages → more hints → Raju). Then counterexample 25 vs 13, and fix it.
+2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*, tap *Sure*. The mistake is kept in the transcription. Press 💡 Hint once ("it's about + and − signs"; the photo gets circled), then type *"the signs in the brackets are wrong"*. Check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, type `x = 2 or x = 3`, solve the similar problem. An easy find gets no extra questions. Point at **answers shown: 0**.
+3. **2:00–4:00 Student 2, Teacher mode:** open `/?mentor=1` (shows the hidden help ladder), sample *(a + b)^2 trap*, tap *Not sure*. Press 💡 Hint, then guess wrong ("the sign is wrong"); Hint, "the fraction is wrong"; Hint, "dividing is wrong". Each hint is narrower and the circle on the photo shrinks. After the 3rd wrong guess, typing turns into tap-to-answer choices: tap *Dividing* (greyed out), then *Squaring*. Calculate 25 vs 13, write `x^2 + 6x + 9 + 2x = x^2 + 33`, then `x = 3`. Because it took a lot of help, the tutor asks for a full redo (tap *Skip for now*), gives a similar problem, and at the end asks for a rule to remember.
 4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
 5. **4:40–5:00** Why it matters for Seekho's students.
 

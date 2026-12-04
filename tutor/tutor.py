@@ -1057,7 +1057,8 @@ class Session:
         mis = self._answer_misfit() if self.state == LOCATE else None
         if mis:
             self.pending = {"expect": mis["lhs_val"]}
-            self._say("slow_down", x=mis["x"])
+            x = str(mis["x"])
+            self._say("slow_down", x=x if "=" in x else f"x = {x}")   # always "x = 12", never "x = x = 12"
         else:
             self._say("slow_down_generic")
         return True
