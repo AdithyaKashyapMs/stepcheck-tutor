@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { api } from '../api'
+import { prettyText } from '../mathText'
 import { Tex } from '../math'
 import type { LineStatus, ViewLine } from '../types'
 
@@ -69,13 +71,26 @@ function union(boxes: Box[]): Box {
 }
 
 /** Tutor view of the photo: no box per line, just margin numbers and a circle around "somewhere here". */
-export function PhotoCircle({ imageId, size, lines, focus, span = null }: {
+/** Where the comic hint goes: beside the circle on the side with room, or under it. Percent of the photo. */
+function bubbleSpot([x, y, bw, bh]: Box, w: number, h: number, padX: number) {
+  const left = (x - padX) / w, right = (x + bw + padX) / w
+  const cy = Math.min(0.85, Math.max(0.15, (y + bh / 2) / h))
+  const gap = 0.07
+  if (1 - right >= 0.34) return { side: 'right' as const, x: right + gap, y: cy, ax: right, bx: right + gap, room: 1 - right - gap - 0.03 }
+  if (left >= 0.34) return { side: 'left' as const, x: left - gap, y: cy, ax: left, bx: left - gap, room: left - gap - 0.03 }
+  const cx = Math.min(0.7, Math.max(0.3, (x + bw / 2) / w))
+  return { side: 'below' as const, x: cx, y: Math.min(0.7, (y + bh) / h + 0.06), ax: 0, bx: 0, room: 0.6 }
+}
+
+export function PhotoCircle({ imageId, size, lines, focus, span = null, hint = null }: {
   imageId: string
   size: [number, number] | null
   lines: ViewLine[]
   focus: number[]
   span?: [number, number] | null
+  hint?: { key: string; text: string } | null
 }) {
+  const [closed, setClosed] = useState('')
   const [w, h] = size ?? [1000, 1000]
   const boxes = lines.map((l) => toBox(l.box_2d, w, h))
   const area = focus.map((i) => boxes[i]).filter((b): b is Box => !!b)
@@ -84,6 +99,8 @@ export function PhotoCircle({ imageId, size, lines, focus, span = null }: {
   if (ring && area.length === 1 && span) ring = [ring[0] + ring[2] * span[0], ring[1], ring[2] * (span[1] - span[0]), ring[3]]
   const tight = Math.min(area.length, 4) / 4
   const marked = lines.map((l, i) => ({ st: l.status, b: boxes[i] })).filter((m) => (m.st === 'broken' || m.st === 'fixed') && m.b)
+  const padX = w * (0.015 + 0.045 * tight)
+  const spot = ring && hint && closed !== hint.key ? bubbleSpot(ring, w, h, padX) : null
   return (
     <div className="photo">
       <img src={api.imageUrl(imageId)} alt="Your handwritten working" />
@@ -96,7 +113,20 @@ export function PhotoCircle({ imageId, size, lines, focus, span = null }: {
         {marked.map((m, i) => (
           <path key={`m${i}${m.st}`} className={`pen ${m.st}`} pathLength={1} d={loopPath(m.b as Box, w * 0.035, h * 0.02)} />
         ))}
+        {spot && spot.side !== 'below' && (
+          <g key={`a${hint!.key}`} className="comic-arrow">
+            <path pathLength={1} d={`M${spot.bx * w},${spot.y * h} Q${((spot.ax + spot.bx) / 2) * w},${spot.y * h - h * 0.03} ${spot.ax * w},${spot.y * h}`} />
+          </g>
+        )}
       </svg>
+      {spot && (
+        <div key={hint!.key} className={`comic ${spot.side}`} role="note" aria-label="Hint"
+          style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, maxWidth: `${spot.room * 100}%` }}>
+          <span className="comic-tag">💡 Hint</span>
+          <p>{prettyText(hint!.text)}</p>
+          <button className="comic-x" onClick={() => setClosed(hint!.key)} aria-label="Close hint">×</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -108,10 +138,11 @@ interface Props {
   size: [number, number] | null
   focus: number[]
   span?: [number, number] | null
+  hint?: { key: string; text: string } | null
   onEdit?: () => void
 }
 
-export function PhotoPanel({ lines, imageId, size, focus, span = null, onEdit }: Props) {
+export function PhotoPanel({ lines, imageId, size, focus, span = null, hint = null, onEdit }: Props) {
   return (
     <section className="card page-card">
       <div className="card-head">
@@ -119,7 +150,7 @@ export function PhotoPanel({ lines, imageId, size, focus, span = null, onEdit }:
         {onEdit && <button className="link" onClick={onEdit} title="Fix a line that was read wrongly">Edit lines</button>}
       </div>
       {imageId ? (
-        <PhotoCircle imageId={imageId} size={size} lines={lines} focus={focus} span={span} />
+        <PhotoCircle imageId={imageId} size={size} lines={lines} focus={focus} span={span} hint={hint} />
       ) : (
         <ol className="line-list">
           {lines.map((l, i) => {

@@ -456,3 +456,34 @@ code { background: var(--surface-3); color: var(--text); padding: 1px 6px; borde
 .mcq .ask { font-weight: 700; margin: 0; }
 .mcq-line { font-family: ui-monospace, Menlo, monospace; font-size: 1.05rem; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px dashed var(--border-2); }
 .chip.off { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+
+/* Comic hint: pops up beside the circled area on the photo, with a hand-drawn arrow to it */
+.comic { position: absolute; z-index: 2; min-width: 120px; padding: 10px 26px 10px 12px;
+  background: #fffbea; color: #1c1917; border: 2.5px solid #1c1917; border-radius: 14px;
+  box-shadow: 4px 4px 0 #1c1917; font: 600 .86rem/1.35 "Comic Sans MS", "Comic Neue", "Chalkboard SE", system-ui, sans-serif;
+  animation: comic-pop .45s cubic-bezier(.2, 1.6, .4, 1) both; }
+.comic p { margin: 2px 0 0; }
+.comic.right { transform: translateY(-50%); transform-origin: left center; }
+.comic.left { transform: translate(-100%, -50%); transform-origin: right center; }
+.comic.below { transform: translateX(-50%); transform-origin: top center; }
+.comic::before, .comic::after { content: ""; position: absolute; width: 0; height: 0; border: solid transparent; }
+.comic.right::before { right: 100%; top: 50%; margin-top: -10px; border-width: 10px 14px 10px 0; border-right-color: #1c1917; }
+.comic.right::after { right: calc(100% - 3px); top: 50%; margin-top: -7px; border-width: 7px 10px 7px 0; border-right-color: #fffbea; }
+.comic.left::before { left: 100%; top: 50%; margin-top: -10px; border-width: 10px 0 10px 14px; border-left-color: #1c1917; }
+.comic.left::after { left: calc(100% - 3px); top: 50%; margin-top: -7px; border-width: 7px 0 7px 10px; border-left-color: #fffbea; }
+.comic.below::before { bottom: 100%; left: 50%; margin-left: -10px; border-width: 0 10px 14px 10px; border-bottom-color: #1c1917; }
+.comic.below::after { bottom: calc(100% - 3px); left: 50%; margin-left: -7px; border-width: 0 7px 10px 7px; border-bottom-color: #fffbea; }
+.comic-tag { display: inline-block; font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  background: #f59e0b; color: #1c1917; padding: 1px 7px; border-radius: 999px; border: 1.5px solid #1c1917; }
+.comic-x { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #57534e; font-size: 1.1rem; line-height: 1; padding: 2px 4px; cursor: pointer; }
+.comic-x:hover { color: #1c1917; }
+.comic-arrow path { fill: none; stroke: #f59e0b; stroke-width: 3.5; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: comic-draw .35s .15s ease-out forwards; }
+@keyframes comic-draw { to { stroke-dashoffset: 0; } }
+@keyframes comic-pop {
+  0% { opacity: 0; scale: .4; rotate: -6deg; }
+  70% { opacity: 1; scale: 1.06; rotate: 1.5deg; }
+  100% { opacity: 1; scale: 1; rotate: 0deg; }
+}
+@media (prefers-reduced-motion: reduce) { .comic, .comic-arrow path { animation: none; stroke-dashoffset: 0; } }
+@media print { .comic, .comic-arrow { display: none; } }
