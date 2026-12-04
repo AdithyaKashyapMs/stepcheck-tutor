@@ -4,7 +4,7 @@
 
 A Class 10 student uploads a photo of their working. StepCheck reads it, and SymPy finds the first wrong step, but the tutor doesn't point at it. In a chat, the student says what they think went wrong, in their own words (English or Hinglish, typed or spoken). Each **💡 Hint** narrows it down a little more, and a pen circle on their photo shrinks with it, from all the working down to the wrong piece. After 3 wrong guesses, typing turns into tap-to-answer choices. Once they find it, they test their own rule on numbers (25 vs 13), write the corrected step, and solve a similar problem. If they stay stuck, a **Didi card** hands everything to a human mentor, never the answer.
 
-**Demo video (≤ 5 min):** _add your YouTube (unlisted) / Google Drive link here_
+**Demo video (4:00, narrated):** [StepCheck-demo.mp4](https://github.com/AdithyaKashyapMs/stepcheck-tutor/releases/download/v1.0/StepCheck-demo.mp4) (also on the [v1.0 release page](https://github.com/AdithyaKashyapMs/stepcheck-tutor/releases/tag/v1.0))
 
 ![Hint 3 of 5: the circle on the photo has narrowed to one step, and the hint pops up beside it](docs/screenshots/hints.png)
 
@@ -189,13 +189,14 @@ eval/                  run_eval.py, cases.json, results.md
 docs/                  architecture.png/.svg, screenshots (taken from the current app)
 ```
 
-## Demo script (5 min)
+## Demo video (4:00)
 
-1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
-2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*, tap *Sure*. The mistake is kept in the transcription. Press 💡 Hint once ("it's about + and − signs"; the photo gets circled), then type *"the signs in the brackets are wrong"*. Check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, type `x = 2 or x = 3`, solve the similar problem. An easy find gets no extra questions. Point at **answers shown: 0**.
-3. **2:00–4:00 Student 2, Teacher mode:** open `/?mentor=1` (shows the hidden help ladder), sample *(a + b)^2 trap*, tap *Not sure*. Press 💡 Hint, then guess wrong ("the sign is wrong"); Hint, "the fraction is wrong"; Hint, "dividing is wrong". Each hint is narrower and the circle on the photo shrinks. After the 3rd wrong guess, typing turns into tap-to-answer choices: tap *Dividing* (greyed out), then *Squaring*. Calculate 25 vs 13, write `x^2 + 6x + 9 + 2x = x^2 + 33`, then `x = 3`. Because it took a lot of help, the tutor asks for a full redo (tap *Skip for now*), gives a similar problem, and at the end asks for a rule to remember.
-4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
-5. **4:40–5:00** Why it matters for Seekho's students.
+1. **0:00–0:20** What StepCheck is: *SymPy judges, the AI only reads and words, the guard checks every message.*
+2. **0:20–1:50 Student 1, Bhai mode:** sample *Quadratic: sign slip*, taps *Sure*, presses 💡 Hint once (signs; the photo gets circled), types *"the signs in the brackets are wrong"*, tests it with x = 1 (12 vs 2), writes `(x - 2)(x - 3) = 0`, then `x = 2 or x = 3`, and solves a similar problem. An easy find gets no extra questions. **Answers shown: 0.**
+3. **1:50–3:50 Student 2, Teacher mode** with `/?mentor=1` (the help ladder is visible), sample *(a + b)^2 trap*, getting more and more stuck: *Not sure* → Hint 1 → *"I don't get it"* (Hint 2: put x = 12 back in) → Hint 3 (circle) → *"Just tell me the answer!"* (refused) → wrong guess (Hint 4, one step) → Hint 5 (the exact piece; the circle shrinks each time) → a rushed wrong guess (*slow down*) → a third wrong guess, and typing turns into tap-to-answer choices: *Dividing* (greyed out), then *Squaring*. Then 25 vs 13, `x^2 + 6x + 9 + 2x = x^2 + 33`, `x = 3`, the redo is skipped, a similar problem is solved, and the student writes a rule to remember.
+4. **3:50–4:00** The eval numbers.
+
+The video was recorded from the real app with Playwright, with no Gemini key loaded (built-in message templates); the voice-over is macOS text-to-speech.
 
 ## Credits
 
