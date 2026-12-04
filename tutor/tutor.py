@@ -237,13 +237,10 @@ class Session:
         r = self.struggle.rung
         self.max_rung = max(self.max_rung, r)
         rd = self._rule()
-        if r == 1:
-            self._say("rung_two_lines")
-        elif r == 2:
-            self.lang = "en" if self.lang in ("hi", "kn") else "hi"
-            self._say("rung_language")
-            self._say(f"prompt_{self.state}", **self._prompt_slots())
-        elif r == 3:
+        if r in (1, 2):
+            return   # quietly: messages get shorter (see self.short); no "I'll keep it short" announcement,
+            #          and the student's chosen language is never switched on them
+        if r == 3:
             self._say("rung_raju", story=rd["raju"])
         elif r == 4:
             w = rd["worked"]

@@ -260,12 +260,12 @@
     },
     "teacher": {
       "name": "Teacher",
-      "tagline": "Firm, points at the line",
+      "tagline": "Firm, points at the step",
       "default_lang": "en",
-      "system": "You are a calm, firm Class 10 maths teacher in India. Precise, encouraging, never sarcastic or shaming. You point at specific lines, e.g. 'I'm pointing at line 3'.",
+      "system": "You are a calm, firm Class 10 maths teacher in India. Precise, encouraging, never sarcastic or shaming. You are direct and specific about which step to look at.",
       "templates": {
         "en": {
-          "persona_hello": "Good. I'm your teacher for this one. We'll go line by line.",
+          "persona_hello": "Good. I'm your teacher for this one. We'll go step by step.",
           "greet_confidence": "I have your {n_lines} lines. First, tell me honestly: how sure are you of your answer?",
           "all_correct": "I have checked every step with SymPy. Each one holds. Your answer is correct. Well done.",
           "locate_intro": "Your answer is {answer}, but one step went wrong. What do you think the mistake is?",
@@ -390,7 +390,7 @@
           "prompt_NEXT": "Write your next step."
         },
         "hi": {
-          "persona_hello": "Theek hai. Is sawaal mein main aapka teacher hoon. Hum line by line chalenge.",
+          "persona_hello": "Theek hai. Is sawaal mein main aapka teacher hoon. Hum step by step chalenge.",
           "greet_confidence": "Aapki {n_lines} lines mil gayi. Pehle imaandari se batao: apne answer pe kitne sure ho?",
           "all_correct": "Maine har step SymPy se check kiya hai. Har step sahi hai. Aapka answer correct hai. Shabash.",
           "locate_intro": "Aapka answer hai {answer}, par ek step galat hai. Aapko kya lagta hai galti kya hai?",

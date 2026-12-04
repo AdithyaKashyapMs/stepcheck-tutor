@@ -66,8 +66,9 @@ def test_student2_climbs_ladder_but_never_sees_answer():
     ev(s, "pick_line", index=3)          # wrong (+2) -> rung 1: two lines only
     assert s.struggle.rung == 1
     ev(s, "say", text="samajh nahi aaya")
-    ev(s, "pick_line", index=2)          # wrong (+2) -> rung 2: language switch
-    assert s.struggle.rung == 2 and s.lang == "hi"
+    ev(s, "pick_line", index=2)          # wrong (+2) -> rung 2: quietly, no announcement
+    assert s.struggle.rung == 2 and s.lang == "en"        # the student's language is never switched
+    assert not any(m.move.startswith(("rung_two", "rung_lang")) for m in s.messages)
     v = ev(s, "pick_line", index=1)
     assert v["state"] == "EXPLAIN"
     ev(s, "pick_rule", rule_id="unknown")     # +1

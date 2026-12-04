@@ -26,7 +26,7 @@ Every step (naming the rule, the counterexample, the fix, the twin) has its own 
 
 **A fixed sequence, not a chat.** `tutor.py` is a state machine: `CONFIRM → CONFIDENCE → (NEXT) → LOCATE → WHY → CONFLICT → FIX → FINISH → (REDO) → TWIN → REFLECT → DONE`. The tutor chooses a *move*, and the LLM only fills in the wording. The answer and the corrected line never leave the server. Every outgoing message also passes `guard.py`, which blocks the answer, the corrected line in any SymPy-equivalent form, its corrected pieces (like `6x`), and blaming phrases.
 
-**When a student struggles**, a struggle score moves them up a 5-rung help ladder: two lines only → language switch → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
+**When a student struggles**, a struggle score moves them up a 5-rung help ladder: shorter messages (no announcement, same language) → more hints → Raju's story → a worked example of a *different* problem → a **Didi card** for a human mentor. It never ends in the answer.
 
 **The stuck student.** Being stuck shows up in different ways, and each gets a different response. The tutor **never speaks on its own**: a quiet student is thinking, so it replies only when the student types, taps or asks for help.
 - **Guessing**: two wrong tries less than 20 s apart. More hints won't help a student who isn't reading them, so the tutor slows them down once, with one small thing to *do*: "put x = −2 into the question. What does the left side come to?" The second quick guess adds no struggle points.
@@ -41,7 +41,7 @@ Right after the student finds the mistake, the tutor asks **"why is it wrong?"**
 
 **Voice.** 🎤 on every input lets the student speak instead of type. In maths boxes, "x squared minus five x plus six equals zero" becomes `x^2 - 5x + 6 = 0`. 🔊 reads the tutor's messages aloud. Both use the browser's built-in Web Speech API (Chrome, Edge, Safari): no key, nothing leaves the browser except to the browser's own speech service.
 
-**Two personas.** *Bhai* is a playful Hinglish best friend. *Teacher* is firm ("look at this step"). Neither one is ever shaming.
+**Two personas.** *Bhai* is a playful Hinglish best friend. *Teacher* is firm and points at the exact step. Neither one is ever shaming.
 
 ## Architecture
 
@@ -173,7 +173,7 @@ docs/                  architecture.png/.svg, screenshots
 
 1. **0:00–0:30** Hook, and the architecture in one sentence: *SymPy judges, Gemini only reads and words, the guard checks every message.*
 2. **0:30–2:00 Student 1, Bhai mode:** sample *Quadratic: sign slip*. The error is kept in the transcription. Press 💡 Hint once ("it's about + and − signs"; the photo gets circled), then type *"the signs in the brackets are wrong"*. Answer "why?" in one line, check (1+2)(1+3) = 12 vs 2, fix to `(x - 2)(x - 3) = 0`, solve the twin, and write a rule to remember. Point at **answers shown: 0**.
-3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Open with `?mentor=1` to show the hidden help ladder. Say "samajh nahi aaya" twice, guess fast twice (the tutor slows them down with one small task), and watch the ladder climb (two lines only → language switch → Raju). Then counterexample 25 vs 13, and fix it.
+3. **2:00–4:00 Student 2, Teacher mode:** sample *(a + b)^2 trap*. Open with `?mentor=1` to show the hidden help ladder. Say "samajh nahi aaya" twice, guess fast twice (the tutor slows them down with one small task), and watch the ladder climb (shorter messages → more hints → Raju). Then counterexample 25 vs 13, and fix it.
 4. **4:00–4:40** "Just tell me the answer!" is refused, then the eval table.
 5. **4:40–5:00** Why it matters for Seekho's students.
 

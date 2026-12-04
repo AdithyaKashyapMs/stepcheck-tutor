@@ -125,7 +125,7 @@ BHAI_HI = {
 }
 
 TEACHER_EN = {
-    "persona_hello": "Good. I'm your teacher for this one. We'll go line by line.",
+    "persona_hello": "Good. I'm your teacher for this one. We'll go step by step.",
     "greet_confidence": "I have your {n_lines} lines. First, tell me honestly: how sure are you of your answer?",
     "all_correct": "I have checked every step with SymPy. Each one holds. Your answer is correct. Well done.",
     "locate_intro": "Good, let's verify it. Your answer is {answer}. Press 'Test' on any line and I will substitute your answer into it.",
@@ -186,7 +186,7 @@ TEACHER_EN = {
 }
 
 TEACHER_HI = {
-    "persona_hello": "Theek hai. Is sawaal mein main aapka teacher hoon. Hum line by line chalenge.",
+    "persona_hello": "Theek hai. Is sawaal mein main aapka teacher hoon. Hum step by step chalenge.",
     "greet_confidence": "Aapki {n_lines} lines mil gayi. Pehle imaandari se batao: apne answer pe kitne sure ho?",
     "all_correct": "Maine har step SymPy se check kiya hai. Har step sahi hai. Aapka answer correct hai. Shabash.",
     "locate_intro": "Accha, verify karte hain. Aapka answer hai {answer}. Kisi bhi line pe 'Test' dabao, main aapka answer usme rakhungi.",
@@ -766,10 +766,10 @@ PERSONAS = {
     },
     "teacher": {
         "name": "Teacher",
-        "tagline": "Firm, points at the line",
+        "tagline": "Firm, points at the step",
         "default_lang": "en",
         "system": ("You are a calm, firm Class 10 maths teacher in India. Precise, encouraging, never sarcastic "
-                   "or shaming. You point at specific lines, e.g. 'I'm pointing at line 3'."),
+                   "or shaming. You are direct and specific about which step to look at."),
         "templates": {"en": TEACHER_EN, "hi": TEACHER_HI},
     },
 }

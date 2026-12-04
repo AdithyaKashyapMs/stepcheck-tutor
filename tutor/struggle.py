@@ -13,8 +13,8 @@ from . import config
 
 RUNGS = [
     {"id": "normal", "label": "Normal"},
-    {"id": "two_lines", "label": "Two lines only"},
-    {"id": "language", "label": "Language switch"},
+    {"id": "two_lines", "label": "Shorter messages"},
+    {"id": "more_hints", "label": "More hints"},
     {"id": "raju", "label": "Raju's story"},
     {"id": "worked_example", "label": "Worked example (different problem)"},
     {"id": "didi", "label": "Didi card"},
