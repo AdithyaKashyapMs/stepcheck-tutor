@@ -91,6 +91,7 @@ export interface View {
   messages: Msg[]
   ui: UI
   focus?: number[]
+  focus_span?: [number, number] | null
   struggle: Struggle
   answers_shown: number
   guard_blocks: number

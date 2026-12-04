@@ -112,7 +112,7 @@ export default function App() {
       {view && (
         <main className="tutor-layout">
           <MatchHeader view={view} />
-          <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size} focus={view.focus ?? []}
+          <PhotoPanel lines={view.lines} imageId={view.image_id} size={view.image_size} focus={view.focus ?? []} span={view.focus_span ?? null}
             onEdit={draft ? () => setView(null) : undefined} />
           <ChatPanel view={view} busy={busy} send={send} onRestart={home} />
         </main>

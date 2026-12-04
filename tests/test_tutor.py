@@ -274,15 +274,16 @@ def test_sign_slip_topic():
     assert step_topic("x^2 - 3x - 2x + 6 = 0", "x(x - 3) + 2(x - 3) = 0") == ("+ and − signs", "2(x - 3)")
 
 
-def test_photo_circle_narrows_but_never_one_line():
+def test_photo_circle_shrinks_to_the_exact_piece():
     s = _photo_session()
-    seen = []
-    for _ in range(5):
-        seen.append(s.handle({"type": "hint"})["focus"])
-    assert seen[0] == [1, 2, 3, 4]                      # all the working first
-    assert all(len(f) >= 2 for f in seen)                 # always an area, never the exact line
-    assert seen[-1] == [1, 2]                             # at most: the jump from line 2 to line 3
-    assert s.handle({"type": "pick_line", "payload": {"index": 2}})["focus"] == []
+    seen = [s.handle({"type": "hint"}) for _ in range(5)]
+    focus = [v["focus"] for v in seen]
+    assert focus == [[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3], [1, 2], [2]]
+    assert all(len(a) >= len(b) for a, b in zip(focus, focus[1:]))   # never grows
+    a, b = seen[-1]["focus_span"]                         # the "+2(x - 3)" half of x(x - 3) + 2(x - 3) = 0
+    assert 0.3 < a < 0.5 and 0.7 < b < 0.95
+    v = s.handle({"type": "pick_line", "payload": {"index": 2}})
+    assert v["focus"] == [] and v["focus_span"] is None
 
 
 # ---- redo: after a hard fix, write the whole solution again and upload it in the chat

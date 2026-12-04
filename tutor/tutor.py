@@ -123,7 +123,8 @@ class Session:
         self.why_pushed = False
         self.takeaway: Optional[str] = None
         self.redo_done = False
-        self.focus: list = []             # line indices circled on the photo ("somewhere here"), never just one line
+        self.focus: list = []             # line indices circled on the photo; shrinks with every hint
+        self.focus_span: Optional[list] = None   # [start, end] fraction of the one focused line: the exact piece
         self.pick_tries = 0
         self.found_first_try: Optional[bool] = None
         self.rule_tries = 0
@@ -379,7 +380,7 @@ class Session:
         k = self.k
         if i == k:
             self.found_first_try = self.pick_tries == 1
-            self.focus = []
+            self.focus, self.focus_span = [], None
             for j, l in enumerate(self.lines):
                 l["status"] = "ok" if j < k else ("broken" if j == k else "after")
             self._say("pick_right", n=k + 1, prev=k)
@@ -397,7 +398,7 @@ class Session:
     # ------------------------------------------------------------------ the student explains the mistake
     def _mark_found(self) -> None:
         k = self.k
-        self.focus = []
+        self.focus, self.focus_span = [], None
         self.mcq = None
         for j, l in enumerate(self.lines):
             l["status"] = "ok" if j < k else ("broken" if j == k else "after")
@@ -628,7 +629,7 @@ class Session:
 
     def _reset_attempt(self) -> None:
         self.analysis = self.diag = self.ce = None
-        self.hints_used, self.focus, self.tested = {}, [], {}
+        self.hints_used, self.focus, self.tested, self.focus_span = {}, [], {}, None
         self.got_line = self.got_what = False
         self.wrong_tries = self.pick_tries = self.rule_tries = 0
         self.fix_line = None
@@ -1035,16 +1036,41 @@ class Session:
         return True
 
     def _set_focus(self, move: str) -> None:
-        """Circle an AREA of the page while locating: wide first, then the two-line jump. Never one line alone."""
+        """Circle the page while locating, smaller with every hint: all the working -> 2 lines either side -> 1 either side -> the jump
+        -> the exact piece on the wrong line. On a short page the first steps can be the same size."""
         if self.state != LOCATE or self.k is None:
             return
         k, last = self.k, len(self.lines) - 1
-        if move in ("hint_topic", "hint_answer_misfit"):
+        self.focus_span = None
+        if move == "hint_topic":
             self.focus = list(range(1, last + 1))                          # all the working, not the question
+        elif move == "hint_answer_misfit":
+            self.focus = list(range(max(1, k - 2), min(last, k + 2) + 1))
         elif move == "hint_region":
             self.focus = list(range(max(1, k - 1), min(last, k + 1) + 1))
-        elif move in ("hint_pair", "hint_sign_term", "hint_node", "hint_multiply_back"):
-            self.focus = [k - 1, k]                                        # the jump, still two lines
+        elif move == "hint_pair":
+            self.focus = [k - 1, k]                                        # the jump
+        elif move in ("hint_sign_term", "hint_node", "hint_multiply_back"):
+            self.focus = [k]                                               # the exact line...
+            self.focus_span = self._piece_span()                           # ...and the piece in it
+
+    def _piece_span(self) -> Optional[list]:
+        """Where the wrong piece sits along the line, as fractions of its width (handwriting is roughly even)."""
+        _, term = self._topic()
+        piece = term or (self.diag.buggy_text if self.diag else None)
+        if not piece:
+            return None
+        line = re.sub(r"\s+", "", self.texts[self.k])
+        want = re.sub(r"\s+", "", piece)
+        if want not in line:   # the page shows numbers worked out: x^2 + 3^2 is written x^2 + 9
+            want = re.sub(r"(\d+)\^(\d+)", lambda m: str(int(m.group(1)) ** int(m.group(2))), want)
+        i = line.find(want)
+        if i < 0 or not line:
+            return None
+        if term and i > 0 and line[i - 1] in "+-":
+            i -= 1                                                         # include the sign itself
+        a, b = i / len(line), (line.find(want) + len(want)) / len(line)
+        return [round(max(0.0, a - 0.04), 3), round(min(1.0, b + 0.04), 3)]
 
     def _on_hint(self, p: dict) -> None:
         if self.state not in (LOCATE, EXPLAIN, CONFLICT, FIX, FINISH, TWIN):
@@ -1143,6 +1169,7 @@ class Session:
             "messages": [{"role": m.role, "text": m.text, "move": m.move, "source": m.source} for m in self.messages],
             "ui": self._ui(),
             "focus": self.focus,
+            "focus_span": self.focus_span,
             "struggle": self.struggle.view(),
             "answers_shown": self.answers_shown,
             "guard_blocks": len(self.guard_blocks),

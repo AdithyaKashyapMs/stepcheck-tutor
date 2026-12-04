@@ -69,23 +69,29 @@ function union(boxes: Box[]): Box {
 }
 
 /** Tutor view of the photo: no box per line, just margin numbers and a circle around "somewhere here". */
-export function PhotoCircle({ imageId, size, lines, focus }: {
+export function PhotoCircle({ imageId, size, lines, focus, span = null }: {
   imageId: string
   size: [number, number] | null
   lines: ViewLine[]
   focus: number[]
+  span?: [number, number] | null
 }) {
   const [w, h] = size ?? [1000, 1000]
   const boxes = lines.map((l) => toBox(l.box_2d, w, h))
   const area = focus.map((i) => boxes[i]).filter((b): b is Box => !!b)
+  // smaller circle, tighter loop, as the hints narrow down; one line + span = just the wrong piece
+  let ring: Box | null = area.length ? union(area) : null
+  if (ring && area.length === 1 && span) ring = [ring[0] + ring[2] * span[0], ring[1], ring[2] * (span[1] - span[0]), ring[3]]
+  const tight = Math.min(area.length, 4) / 4
   const marked = lines.map((l, i) => ({ st: l.status, b: boxes[i] })).filter((m) => (m.st === 'broken' || m.st === 'fixed') && m.b)
   return (
     <div className="photo">
       <img src={api.imageUrl(imageId)} alt="Your handwritten working" />
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
 
-        {area.length > 0 && (
-          <path key={focus.join(',')} className="pen focus" pathLength={1} d={loopPath(union(area), w * 0.06, h * 0.035)} />
+        {ring && (
+          <path key={focus.join(',') + (span ?? '')} className="pen focus" pathLength={1}
+            d={loopPath(ring, w * (0.015 + 0.045 * tight), h * (0.012 + 0.023 * tight))} />
         )}
         {marked.map((m, i) => (
           <path key={`m${i}${m.st}`} className={`pen ${m.st}`} pathLength={1} d={loopPath(m.b as Box, w * 0.035, h * 0.02)} />
@@ -101,10 +107,11 @@ interface Props {
   imageId: string | null
   size: [number, number] | null
   focus: number[]
+  span?: [number, number] | null
   onEdit?: () => void
 }
 
-export function PhotoPanel({ lines, imageId, size, focus, onEdit }: Props) {
+export function PhotoPanel({ lines, imageId, size, focus, span = null, onEdit }: Props) {
   return (
     <section className="card page-card">
       <div className="card-head">
@@ -112,7 +119,7 @@ export function PhotoPanel({ lines, imageId, size, focus, onEdit }: Props) {
         {onEdit && <button className="link" onClick={onEdit} title="Fix a line that was read wrongly">Edit lines</button>}
       </div>
       {imageId ? (
-        <PhotoCircle imageId={imageId} size={size} lines={lines} focus={focus} />
+        <PhotoCircle imageId={imageId} size={size} lines={lines} focus={focus} span={span} />
       ) : (
         <ol className="line-list">
           {lines.map((l, i) => {
