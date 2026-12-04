@@ -152,3 +152,20 @@ def test_photo_with_notes_finds_real_mistake():
              "x(x - 3) + 2(x - 3) = 0", "(x - 3)(x + 2) = 0", "x = 3, x = -2", r"\text{Ans: roots are } 3 \text{ and } -2"]
     an = analyse(lines)
     assert not an.unparsed and an.broken_k == 2   # 3rd maths line: +2(x - 3) should be -2(x - 3)
+
+
+@pytest.mark.parametrize("t", ["Ans 33.", "A.T.Q,", "Q5", "Sol.", "i.e.", "w.r.t."])
+def test_labels_and_abbreviations_are_notes(t):
+    assert parse_line(t).kind == "text"
+
+
+def test_word_problem_page_with_formula_coefficients():
+    # real photo: train word problem; the slip is the sign of 1800 when moving it across
+    lines = ["Ans 33.", "Let speed of train be x km/h", "A.T.Q,", r"\frac{360}{x} - \frac{360}{x+5} = 1",
+             r"\frac{360(x+5) - 360x}{x(x+5)} = 1", "360x + 1800 - 360x = x(x+5)", "1800 = x^2 + 5x",
+             "x^2 + 5x + 1800 = 0", "a = 1, b = 5, c = 1800", "D = b^2 - 4ac", "= 25 - 7200", "= -7175",
+             "Since D < 0, no real roots."]
+    maths = [t for t in lines if parse_line(t).kind != "text"]
+    an = analyse(maths)
+    assert not an.unparsed and maths[an.broken_k] == "x^2 + 5x + 1800 = 0"
+    assert an.student_answer == []      # a, b, c for the formula are not the student's answer

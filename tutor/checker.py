@@ -169,6 +169,17 @@ _LABEL = re.compile(
 _MATH_WORDS = {"sqrt", "sin", "cos", "tan", "cot", "sec", "log", "exp", "and", "athava"}
 
 
+_NOTE = [
+    re.compile(r"^\s*(?:Q(?:ue(?:stion)?)?|Ans(?:wer)?|Sol(?:ution|n)?|Ex(?:ample)?)\.?\s*(?:no\.?\s*)?\d*\s*[.:),]?\s*$", re.I),
+    re.compile(r"^\s*(?:[A-Za-z]\s*\.\s*){2,}[A-Za-z]?\s*[.,:]?\s*$"),   # A.T.Q, / w.r.t. / i.e.
+]
+
+
+def _is_note(s: str) -> bool:
+    """'Ans 33.', 'Q5', 'A.T.Q,' (according to the question): labels and abbreviations, not maths."""
+    return any(p.match(s) for p in _NOTE)
+
+
 def _is_words(s: str) -> bool:
     """True when the line is prose ('Solve by factorisation', 'roots are 3 and -2'), not maths.
     A 3+ letter run with a vowel-like letter is a word; 'xyz' or '2abc' stays maths."""
@@ -184,7 +195,7 @@ def parse_line(raw: str) -> Line:
         return Line(raw=raw or "", kind="empty")
     s = normalize(raw)
     stripped = _LABEL.sub("", s, count=1).strip()
-    if not stripped or _is_words(stripped):
+    if not stripped or _is_words(stripped) or _is_note(s) or _is_note(raw):
         return Line(raw=raw, kind="text", text=s)
     s = stripped
     if re.search(r"[<>≤≥]|\\(le|ge|lt|gt|ne)", s):
@@ -628,13 +639,18 @@ def first_broken_step(raw_lines: list[str]) -> tuple[Optional[int], str]:
 # --------------------------------------------------------------------------------------
 
 def student_answer(lines: list[Line]) -> list[dict]:
-    """Read the student's final values from their own bottom-most 'x = value' lines."""
+    """Read the student's final values from their own bottom-most 'x = value' lines.
+    Only letters from the question count: 'a = 1, b = 5, c = 1800' for the formula is not an answer."""
     found: dict = {}
+    first = next((l for l in lines if l.kind in ("eq", "roots", "system", "expr")), None)
+    unknowns = set().union(*[(l - r).free_symbols for l, r in first.eqs]) if first is not None and first.eqs else None
     for line in reversed(lines):
         if line.kind not in ("eq", "roots", "system"):
             continue
         assigns = [_assignment(l, r) for l, r in line.eqs]
         if not assigns or any(a is None for a in assigns):
+            continue
+        if unknowns is not None and any(sym not in unknowns for sym, _ in assigns):
             continue
         per = {}
         for s, v in assigns:
